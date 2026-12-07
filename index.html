@@ -414,7 +414,7 @@
   /* modo leitura: só a estante e o leitor; o resto fica oculto */
   body.read-only #viewPanel, body.read-only #viewPages { display: none !important; }
   body.read-only .tab:not([data-view="viewShelf"]) { display: none !important; }
-  body.read-only .hdr-actions > button:not(#btnEditor), body.read-only .hdr-actions > .saved:not(#cloudStatus), body.read-only .hdr-actions > input { display: none !important; }
+  body.read-only .hdr-actions > button:not(#btnEditor):not(#btnCloudLogin), body.read-only .hdr-actions > .saved:not(#cloudStatus), body.read-only .hdr-actions > input { display: none !important; }
   body.read-only #btnToggleVols, body.read-only #volsPanel, body.read-only #btnDir, body.read-only .vol-card button[data-act="pages"] { display: none !important; }
 </style>
 </head>
@@ -571,6 +571,7 @@
   </nav>
   <div class="hdr-actions">
     <button type="button" class="ghost small" id="btnEditor">Modo editor</button>
+    <button type="button" class="ghost small" id="btnCloudLogin" hidden>Entrar com Google</button>
     <button type="button" class="ghost small" id="btnExport">Backup</button>
     <button type="button" class="ghost small" id="btnImport">Restaurar</button>
     <button type="button" class="danger" id="btnReset">Apagar dados</button>
@@ -1644,7 +1645,7 @@
     const db = await openDB();
     return new Promise((res, rej) => {
       const tx = db.transaction("pages", "readwrite");
-      const req = tx.objectStore("pages").openCursor(IDBKeyRange.bound(`${cap}-`, `${cap}-￿`));
+      const req = tx.objectStore("pages").openCursor(IDBKeyRange.bound(`${cap}-`, `${cap}- `));
       req.onsuccess = () => { const c = req.result; if (c) { c.delete(); c.continue(); } };
       tx.oncomplete = () => res();
       tx.onerror = () => rej(tx.error);
@@ -1665,7 +1666,7 @@
     const db = await openDB();
     return new Promise((res, rej) => {
       const tx = db.transaction("pages", "readonly");
-      const req = tx.objectStore("pages").getAllKeys(IDBKeyRange.bound(`${cap}-`, `${cap}-￿`));
+      const req = tx.objectStore("pages").getAllKeys(IDBKeyRange.bound(`${cap}-`, `${cap}- `));
       req.onsuccess = () => res(req.result.map(k => Number(String(k).split("-")[1])).filter(n => n > 0).sort((a, b) => a - b));
       req.onerror = () => rej(req.error);
     });
@@ -2464,7 +2465,7 @@
   const CLOUD = {
     db: null, assets: null, uid: null, timer: null, retryTimer: null,
     synced: false, quotaFull: false, uploading: false, uploadAgain: false,
-    pending: 0, chainP: null, fresh: false,
+    pending: 0, chainP: null, fresh: false, started: false,
     bootJSON: null, lastProgressJSON: null, lastRemoteJSON: null,
     pages: {}, lastPagesJSON: {}, lastRemotePagesJSON: {}
   };
@@ -2657,32 +2658,88 @@
       else setCloudStatus("Progresso sincronizado · imagens só neste aparelho", "warn");
     }
   }
-  async function cloudInit() {
-    const claude = window.claude;
-    if (!claude || typeof claude.use !== "function") { setCloudStatus("Só neste aparelho", "warn"); return; }
+  // configuração do Firebase (fora do Claude). Cole aqui os dados do seu projeto.
+  const FIREBASE_CONFIG = window.AKU_FIREBASE_CONFIG || {
+    apiKey: "AIzaSyAfkia6Vq_sL1NmYVB0no8BKZotQ6UCIiw",
+    authDomain: "aku-no-hana-e01c4.firebaseapp.com",
+    projectId: "aku-no-hana-e01c4",
+    storageBucket: "aku-no-hana-e01c4.firebasestorage.app",
+    messagingSenderId: "551414285521",
+    appId: "1:551414285521:web:a609d94c93dafa1b28f1f0",
+    measurementId: "G-4LML5WFKFX"
+  };
+  const FB_SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
+  function loadScript(src) {
+    return new Promise((res, rej) => {
+      const el = document.createElement("script");
+      el.src = src; el.onload = res; el.onerror = rej;
+      document.head.appendChild(el);
+    });
+  }
+  // liga a sincronização com quem está entrando (Claude ou Firebase)
+  function startCloud(db, assets, uid) {
+    CLOUD.db = db;
+    CLOUD.assets = assets || null;
+    CLOUD.uid = String(uid);
+    setCloudStatus("Conectando à nuvem…");
+    CLOUD.timer = setTimeout(() => {
+      if (!CLOUD.synced) setCloudStatus("Ainda sem resposta da nuvem. Dados salvos neste aparelho.", "warn");
+    }, 10000);
+    db.collection(CLOUD_ROOT()).onSnapshot(onCloudSnapshot, () => {
+      setCloudStatus("Nuvem indisponível agora. Dados salvos neste aparelho.", "warn");
+    });
+    if (CLOUD.assets) {
+      CLOUD.assets.list().then(({ usage }) => {
+        const el = $("cloudStatus");
+        if (el && usage) el.title = `Imagens na nuvem: ${usage.files} de ${usage.maxFiles} arquivos, ${(usage.bytes / 1048576).toFixed(0)} MB de ${(usage.maxBytes / 1048576).toFixed(0)} MB`;
+      }).catch(() => {});
+    }
+  }
+  async function cloudFromClaude(claude) {
     try {
       const [db, user, assets] = await Promise.all([claude.use("db"), claude.use("user"), claude.use("assets")]);
       if (!db || !user) { setCloudStatus("Sem conta: dados só neste aparelho", "warn"); return; }
-      CLOUD.db = db;
-      CLOUD.assets = assets || null;
-      CLOUD.uid = String(await user.id());
-      setCloudStatus("Conectando à nuvem…");
-      CLOUD.timer = setTimeout(() => {
-        if (!CLOUD.synced) setCloudStatus("Ainda sem resposta da nuvem. Dados salvos neste aparelho.", "warn");
-      }, 10000);
-      db.collection(CLOUD_ROOT()).onSnapshot(onCloudSnapshot, () => {
-        setCloudStatus("Nuvem indisponível agora. Dados salvos neste aparelho.", "warn");
-      });
-      if (CLOUD.assets) {
-        try {
-          const { usage } = await CLOUD.assets.list();
-          const el = $("cloudStatus");
-          if (el && usage) el.title = `Imagens na nuvem: ${usage.files} de ${usage.maxFiles} arquivos, ${(usage.bytes / 1048576).toFixed(0)} MB de ${(usage.maxBytes / 1048576).toFixed(0)} MB`;
-        } catch (e) {}
-      }
+      startCloud(db, assets, await user.id());
     } catch (e) {
       setCloudStatus("Só neste aparelho", "warn");
     }
+  }
+  async function cloudFromFirebase() {
+    if (String(FIREBASE_CONFIG.apiKey).startsWith("COLE")) {
+      setCloudStatus("Só neste aparelho: falta configurar o Firebase", "warn");
+      return;
+    }
+    try {
+      if (!window.firebase) {
+        await loadScript(FB_SDK + "firebase-app-compat.js");
+        await loadScript(FB_SDK + "firebase-auth-compat.js");
+        await loadScript(FB_SDK + "firebase-firestore-compat.js");
+      }
+    } catch (e) {
+      setCloudStatus("Não consegui carregar a nuvem. Dados só neste aparelho.", "warn");
+      return;
+    }
+    const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(FIREBASE_CONFIG);
+    const auth = firebase.auth(app);
+    const fdb = firebase.firestore(app);
+    const btn = $("btnCloudLogin");
+    btn.hidden = false;
+    btn.addEventListener("click", () => {
+      auth.signInWithPopup(new firebase.auth.GoogleAuthProvider())
+        .catch(() => setCloudStatus("Não consegui entrar com Google", "warn"));
+    });
+    auth.onAuthStateChanged(user => {
+      if (!user) { setCloudStatus("Entre com Google para sincronizar", "warn"); return; }
+      btn.hidden = true;
+      if (CLOUD.started) return;
+      CLOUD.started = true;
+      startCloud(fdb, null, user.uid);
+    });
+  }
+  async function cloudInit() {
+    const claude = window.claude;
+    if (claude && typeof claude.use === "function") return cloudFromClaude(claude);
+    return cloudFromFirebase();
   }
 
   // ---------- arte original: a flor-olho gerada em código, uma variação por volume ----------
@@ -2850,6 +2907,7 @@
     setText("btnEditor", on ? "Sair do modo editor" : "Modo editor");
     try { if (on) sessionStorage.setItem("akuEditor", "1"); else sessionStorage.removeItem("akuEditor"); } catch (e) {}
     if (!on) switchView("viewShelf");
+    else if (!silent) switchView("viewPanel");
     if (!silent) toast(on ? "Modo editor ligado." : "Modo leitura: só a estante.", "ok");
   }
   function closeEditorBox() { $("editorBox").hidden = true; }
