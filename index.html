@@ -1683,13 +1683,71 @@
   function getPageURL(key) {
     if (urlCache.has(key)) return Promise.resolve(urlCache.get(key));
     return idbGet(key)
-      .then(blob => {
-        let url = blob ? URL.createObjectURL(blob) : null;
-        if (!url) {
-          const [c, p] = String(key).split("-").map(Number);
-          const id = (CLOUD.pages[c] || {})[p];
-          if (id) url = "/_blob/" + id;
+      .then(async blob => {
+        if (blob) {
+          const url = URL.createObjectURL(blob);
+          urlCache.set(key, url);
+          return url;
         }
+        const [c, p] = String(key).split("-").map(Number);
+        const ref = (CLOUD.pages[c] || {})[p];
+        if (!ref) { urlCache.set(key, null); return null; }
+
+        // Firestore base64: "fs:cap-page" (dados em doc separado)
+        if (typeof ref === "string" && ref.startsWith("fs:")) {
+          try {
+            const b = await firestoreLoadImage(ref.slice(3));
+            if (b) {
+              await idbPut(key, b);
+              const url = URL.createObjectURL(b);
+              urlCache.set(key, url);
+              return url;
+            }
+          } catch (e) { console.warn("fs load", e); }
+          urlCache.set(key, null);
+          return null;
+        }
+
+        // Firebase Storage download URL
+        if (typeof ref === "string" && ref.startsWith("http")) {
+          try {
+            const res = await fetch(ref);
+            if (res.ok) {
+              const b = await res.blob();
+              await idbPut(key, b);
+              const url = URL.createObjectURL(b);
+              urlCache.set(key, url);
+              return url;
+            }
+          } catch (e) {}
+          urlCache.set(key, ref);
+          return ref;
+        }
+
+        if (typeof ref === "string" && ref.startsWith("gs:") && CLOUD.storage) {
+          try {
+            const url = await storageGetURL(ref.slice(3));
+            if (url) {
+              try {
+                const res = await fetch(url);
+                if (res.ok) {
+                  const b = await res.blob();
+                  await idbPut(key, b);
+                  const u = URL.createObjectURL(b);
+                  urlCache.set(key, u);
+                  return u;
+                }
+              } catch (e) {}
+              urlCache.set(key, url);
+              return url;
+            }
+          } catch (e) {}
+          urlCache.set(key, null);
+          return null;
+        }
+
+        // legado Claude assets
+        const url = "/_blob/" + ref;
         urlCache.set(key, url);
         return url;
       })
@@ -2548,39 +2606,160 @@
       return ok;
     });
   }
-  function cloudDeleteAsset(id) { if (id && CLOUD.assets) CLOUD.assets.delete(id).catch(() => {}); }
-  // página trocada ou reimportada: o arquivo antigo sai da nuvem
+  function storagePath(c, p) {
+    return `users/${CLOUD.uid}/pages/${c}-${p}`;
+  }
+  function firestoreImagePath(c, p) {
+    return `${CLOUD_ROOT()}/img-${c}-${p}`;
+  }
+  async function storageGetURL(path) {
+    if (!CLOUD.storage) return null;
+    return CLOUD.storage.ref(path).getDownloadURL();
+  }
+  function blobToBase64(blob) {
+    return new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => {
+        const s = String(r.result || "");
+        const i = s.indexOf(",");
+        res(i >= 0 ? s.slice(i + 1) : s);
+      };
+      r.onerror = () => rej(r.error);
+      r.readAsDataURL(blob);
+    });
+  }
+  function base64ToBlob(b64, type) {
+    const bin = atob(b64);
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: type || "image/jpeg" });
+  }
+  // reduz imagem se passar do limite seguro do Firestore (~700 KB de base64)
+  async function maybeCompress(blob, maxBytes) {
+    if (blob.size <= maxBytes) return blob;
+    try {
+      const bmp = await createImageBitmap(blob);
+      let w = bmp.width, h = bmp.height;
+      const scale = Math.min(1, Math.sqrt((maxBytes * 0.55) / blob.size));
+      w = Math.max(1, Math.round(w * scale));
+      h = Math.max(1, Math.round(h * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = w; canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(bmp, 0, 0, w, h);
+      bmp.close();
+      let q = 0.82;
+      for (let i = 0; i < 6; i++) {
+        const out = await new Promise(r => canvas.toBlob(r, "image/jpeg", q));
+        if (!out) break;
+        if (out.size <= maxBytes || q <= 0.45) return out;
+        q -= 0.1;
+      }
+      return await new Promise(r => canvas.toBlob(r, "image/jpeg", 0.45)) || blob;
+    } catch (e) {
+      return blob;
+    }
+  }
+  async function firestoreSaveImage(c, p, blob) {
+    const safe = await maybeCompress(blob, 700 * 1024);
+    const b64 = await blobToBase64(safe);
+    // Firestore doc limit 1 MiB; base64 ~4/3 size
+    if (b64.length > 900000) {
+      const err = new Error("image_too_large");
+      err.code = "image_too_large";
+      throw err;
+    }
+    const body = {
+      c, p,
+      type: safe.type || "image/jpeg",
+      b64,
+      bytes: safe.size,
+      updatedAt: Date.now()
+    };
+    await CLOUD.db.doc(firestoreImagePath(c, p)).set(body);
+    return `fs:${c}-${p}`;
+  }
+  async function firestoreLoadImage(key) {
+    // key = "cap-page"
+    if (!CLOUD.db) return null;
+    const snap = await CLOUD.db.doc(`${CLOUD_ROOT()}/img-${key}`).get();
+    if (!snap.exists) return null;
+    const d = snap.data() || {};
+    if (!d.b64) return null;
+    return base64ToBlob(d.b64, d.type || "image/jpeg");
+  }
+  async function firestoreDeleteImage(c, p) {
+    if (!CLOUD.db) return;
+    try { await CLOUD.db.doc(firestoreImagePath(c, p)).delete(); } catch (e) {}
+  }
+  async function cloudDeleteAsset(ref) {
+    if (!ref) return;
+    try {
+      if (typeof ref === "string" && ref.startsWith("fs:")) {
+        const [c, p] = ref.slice(3).split("-").map(Number);
+        await firestoreDeleteImage(c, p);
+        return;
+      }
+      if (CLOUD.assets && typeof ref !== "string") {
+        await CLOUD.assets.delete(ref);
+        return;
+      }
+      if (typeof ref === "string" && ref.startsWith("gs:") && CLOUD.storage) {
+        await CLOUD.storage.ref(ref.slice(3)).delete();
+        return;
+      }
+      if (CLOUD.assets) await CLOUD.assets.delete(ref);
+    } catch (e) { console.warn("delete asset", e); }
+  }
   function cloudForgetPage(c, p) {
     const map = CLOUD.pages[c];
     if (!map || map[p] === undefined) return;
     cloudDeleteAsset(map[p]);
+    if (CLOUD.storage && CLOUD.uid) {
+      CLOUD.storage.ref(storagePath(c, p)).delete().catch(() => {});
+    }
+    firestoreDeleteImage(c, p);
     delete map[p];
   }
   function cloudForgetCap(c) {
-    Object.values(CLOUD.pages[c] || {}).forEach(cloudDeleteAsset);
+    Object.entries(CLOUD.pages[c] || {}).forEach(([p, id]) => {
+      cloudDeleteAsset(id);
+      if (CLOUD.storage && CLOUD.uid) CLOUD.storage.ref(storagePath(c, Number(p))).delete().catch(() => {});
+      firestoreDeleteImage(c, Number(p));
+    });
     CLOUD.pages[c] = {};
     cloudSavePages(c);
   }
-  // página removida: as seguintes descem uma posição, como no livro
   function cloudRemovePage(c, p) {
     const next = {};
     Object.entries(CLOUD.pages[c] || {}).forEach(([k, id]) => {
       const n = Number(k);
-      if (n === p) cloudDeleteAsset(id);
-      else next[n > p ? n - 1 : n] = id;
+      if (n === p) {
+        cloudDeleteAsset(id);
+        if (CLOUD.storage && CLOUD.uid) CLOUD.storage.ref(storagePath(c, n)).delete().catch(() => {});
+        firestoreDeleteImage(c, n);
+      } else next[n > p ? n - 1 : n] = id;
     });
     CLOUD.pages[c] = next;
     cloudSavePages(c);
   }
   function scheduleRetry() { clearTimeout(CLOUD.retryTimer); CLOUD.retryTimer = setTimeout(queueUpload, 20000); }
-  // envia para a nuvem as páginas deste aparelho que ainda não estão lá
+  // Backend de imagens: Storage (se existir) OU Firestore (sempre que houver db autenticado)
+  function hasImageBackend() { return !!(CLOUD.assets || CLOUD.storage || CLOUD.db); }
   async function queueUpload() {
-    if (!CLOUD.synced || !CLOUD.assets) return;
+    if (!CLOUD.synced || !hasImageBackend()) return;
     if (CLOUD.uploading) { CLOUD.uploadAgain = true; return; }
     CLOUD.uploading = true;
     try {
       do { CLOUD.uploadAgain = false; await uploadPending(); } while (CLOUD.uploadAgain && !CLOUD.quotaFull);
     } finally { CLOUD.uploading = false; }
+  }
+  async function uploadBlobFirebase(c, p, blob) {
+    const path = storagePath(c, p);
+    const ref = CLOUD.storage.ref(path);
+    const meta = { contentType: blob.type || "image/jpeg" };
+    await ref.put(blob, meta);
+    return await ref.getDownloadURL();
   }
   async function uploadPending() {
     for (let c = 1; c <= TOTAL && !CLOUD.quotaFull; c++) {
@@ -2593,15 +2772,31 @@
           if (CLOUD.pages[c][p] !== undefined) continue;
           const blob = await idbGet(`${c}-${p}`);
           if (!blob) continue;
-          const res = await CLOUD.assets.upload(blob, blob.type ? undefined : { type: "image/jpeg" });
-          (CLOUD.pages[c] || (CLOUD.pages[c] = {}))[p] = res.id;
+          if (CLOUD.storage) {
+            const url = await uploadBlobFirebase(c, p, blob);
+            (CLOUD.pages[c] || (CLOUD.pages[c] = {}))[p] = url;
+          } else if (CLOUD.assets) {
+            const res = await CLOUD.assets.upload(blob, blob.type ? undefined : { type: "image/jpeg" });
+            (CLOUD.pages[c] || (CLOUD.pages[c] = {}))[p] = res.id;
+          } else if (CLOUD.db) {
+            // sem Storage: grava a imagem no Firestore (base64)
+            const token = await firestoreSaveImage(c, p, blob);
+            (CLOUD.pages[c] || (CLOUD.pages[c] = {}))[p] = token;
+          } else continue;
           changed = true;
           setCloudStatus(`Enviando páginas… ${cloudPageCount()} na nuvem`);
         }
       } catch (e) {
-        if (e && e.code === "quota_or_state") {
+        console.warn("upload", e);
+        const code = e && (e.code || e.message || "");
+        if (code === "image_too_large") {
+          setCloudStatus("Alguma página ficou grande demais pro Firestore. Tente uma versão menor da imagem.", "warn");
+        } else if (String(code).includes("quota") || code === "quota_or_state") {
           CLOUD.quotaFull = true;
           setCloudStatus(`Armazenamento da nuvem cheio: ${cloudPageCount()} págs. enviadas. O resto fica neste aparelho.`, "warn");
+        } else if (String(code).includes("unauthorized") || String(code).includes("permission")) {
+          setCloudStatus("Sem permissão no Firestore. Ajuste as regras de segurança.", "warn");
+          scheduleRetry();
         } else {
           setCloudStatus("Não enviei algumas páginas agora. Tento de novo em instantes.", "warn");
           scheduleRetry();
@@ -2651,11 +2846,23 @@
         }
       }
     }
-    if (pagesChanged) urlCache.clear();
+    if (pagesChanged) {
+      urlCache.clear();
+      // força recarregar capas/leitor se a estante estiver aberta
+      if (!$("viewShelf").hidden) {
+        if (RD.vol === null) renderShelf();
+        else refreshReader();
+      }
+      if (!$("viewPages").hidden) renderPages();
+    }
     if (progChanged || pagesChanged) updateAll();
     if (CLOUD.synced) {
-      if (CLOUD.assets) { queueUpload(); if (!busy && !CLOUD.uploading) setCloudStatus(`Sincronizado às ${horaAgora()} · ${cloudPageCount()} págs. na nuvem`); }
-      else setCloudStatus("Progresso sincronizado · imagens só neste aparelho", "warn");
+      if (hasImageBackend()) {
+        queueUpload();
+        if (!busy && !CLOUD.uploading) setCloudStatus(`Sincronizado às ${horaAgora()} · ${cloudPageCount()} págs. na nuvem`);
+      } else {
+        setCloudStatus("Progresso sincronizado · imagens só neste aparelho", "warn");
+      }
     }
   }
   // configuração do Firebase (fora do Claude). Cole aqui os dados do seu projeto.
@@ -2677,9 +2884,10 @@
     });
   }
   // liga a sincronização com quem está entrando (Claude ou Firebase)
-  function startCloud(db, assets, uid) {
+  function startCloud(db, assets, uid, storage) {
     CLOUD.db = db;
     CLOUD.assets = assets || null;
+    CLOUD.storage = storage || null;
     CLOUD.uid = String(uid);
     setCloudStatus("Conectando à nuvem…");
     CLOUD.timer = setTimeout(() => {
@@ -2715,6 +2923,10 @@
         await loadScript(FB_SDK + "firebase-auth-compat.js");
         await loadScript(FB_SDK + "firebase-firestore-compat.js");
       }
+      // Storage é opcional — se não existir no projeto, usamos Firestore para as imagens
+      try {
+        if (!firebase.storage) await loadScript(FB_SDK + "firebase-storage-compat.js");
+      } catch (e) {}
     } catch (e) {
       setCloudStatus("Não consegui carregar a nuvem. Dados só neste aparelho.", "warn");
       return;
@@ -2733,7 +2945,9 @@
       btn.hidden = true;
       if (CLOUD.started) return;
       CLOUD.started = true;
-      startCloud(fdb, null, user.uid);
+      let storage = null;
+      try { storage = firebase.storage ? firebase.storage(app) : null; } catch (e) { storage = null; }
+      startCloud(fdb, null, user.uid, storage);
     });
   }
   async function cloudInit() {
