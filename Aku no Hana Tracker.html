@@ -1,0 +1,2895 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Aku no Hana Tracker</title>
+<meta name="claude:search" content="Acompanhador de tradução do mangá Aku no Hana: registra páginas traduzidas por capítulo e volume, objetivos diários, dias off e saldo de páginas, com a estante das imagens importadas. Os dados ficam na conta, iguais em todos os aparelhos.">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0a0a0b;
+    --panel: #121214;
+    --panel2: #18171a;
+    --line: #2a2324;
+    --line2: #3d3435;
+    --bone: #ece6d9;
+    --mute: #8d8880;
+    --blood: #a10f29;
+    --blood-hi: #d31c3c;
+    --blood-deep: #5d0715;
+    --credit: #8fbf9f;
+    --paper: #efe9dc;
+    --ink: #151314;
+    --folio: #6d6358;
+    --serif: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", "Noto Serif", Georgia, serif;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0;
+    min-height: 100%;
+    color: var(--bone);
+    font-family: var(--sans);
+    font-size: 14px;
+    background:
+      radial-gradient(900px 500px at 110% -5%, rgba(161, 15, 41, .22), transparent 60%),
+      radial-gradient(800px 520px at -10% 110%, rgba(255, 255, 255, .05), transparent 60%),
+      radial-gradient(1200px 800px at 50% 40%, #0e0e10, var(--bg));
+    background-color: var(--bg);
+    padding-block: 24px 60px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    opacity: .35;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='260' height='260'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .09 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+  main, .topbar { position: relative; z-index: 1; }
+  main { width: 100%; max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+
+  /* topbar */
+  .topbar { max-width: 1040px; margin: 0 auto 22px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .seal { width: 44px; height: 44px; display: grid; place-items: center; background: var(--blood); color: #f6ece6; font-family: var(--serif); font-size: 1.2rem; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--blood-deep); }
+  h1 { font-family: var(--serif); font-size: 1.5rem; font-weight: 600; letter-spacing: .04em; }
+  .sub { color: var(--mute); font-size: .72rem; letter-spacing: .16em; text-transform: uppercase; margin-top: 3px; }
+  .tabs { display: flex; gap: 4px; background: #0c0c0d; border: 1px solid var(--line); border-radius: 4px; padding: 3px; flex-wrap: wrap; }
+  .tab { background: transparent; color: var(--mute); border: 0; padding: 7px 14px; border-radius: 3px; font-weight: 600; font-size: .85rem; cursor: pointer; font-family: var(--sans); }
+  .tab.active { background: var(--blood); color: #fff; }
+  .hdr-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .saved { font-size: .76rem; color: var(--mute); border: 1px solid var(--line); padding: 6px 10px; border-radius: 4px; background: var(--panel); }
+  .saved.warn { color: #e8b4bc; border-color: rgba(161, 15, 41, .5); }
+
+  /* controles */
+  button { font-family: var(--sans); background: var(--blood); color: #fff; border: 1px solid var(--blood-deep); padding: 9px 15px; border-radius: 4px; font-weight: 600; cursor: pointer; font-size: .88rem; letter-spacing: .2px; transition: background .2s, transform .1s, opacity .2s; }
+  button:hover { background: var(--blood-hi); }
+  button:active { transform: translateY(1px); }
+  button:disabled { opacity: .4; cursor: not-allowed; background: var(--blood); }
+  button.ghost { background: transparent; color: var(--bone); border: 1px solid var(--line2); }
+  button.ghost:hover { background: rgba(255, 255, 255, .04); border-color: #5a4e4f; }
+  button.small { padding: 6px 11px; font-size: .78rem; }
+  button.danger { background: transparent; color: #f2a9b4; border: 1px solid rgba(161, 15, 41, .5); padding: 4px 9px; font-size: .74rem; }
+  button.danger:hover { background: rgba(161, 15, 41, .2); }
+  button.danger[data-state="confirm"] { background: var(--blood); color: #fff; }
+  :focus-visible { outline: 2px solid var(--blood-hi); outline-offset: 2px; }
+
+  .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .field label { font-size: .76rem; color: var(--mute); letter-spacing: .02em; }
+  input, select, textarea { color-scheme: dark; font-family: var(--sans); background: #0b0b0c; border: 1px solid var(--line); color: var(--bone); padding: 10px 12px; border-radius: 4px; font-size: .95rem; outline: none; width: 100%; min-width: 0; transition: border-color .2s; }
+  input:focus, select:focus, textarea:focus { border-color: var(--blood-hi); }
+  input[readonly] { opacity: .75; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 22px; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .hint { font-size: .78rem; color: var(--mute); line-height: 1.5; }
+  .seg { display: inline-flex; gap: 4px; background: #0c0c0d; border: 1px solid var(--line); border-radius: 4px; padding: 3px; flex-wrap: wrap; }
+  .seg button { background: transparent; color: var(--mute); padding: 6px 12px; font-size: .8rem; }
+  .seg button.active { background: var(--blood); color: #fff; }
+
+  /* cards */
+  .card { position: relative; background: linear-gradient(180deg, var(--panel2), var(--panel)); border: 1px solid var(--line); border-radius: 6px; padding: 20px; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 14px 34px rgba(0, 0, 0, .45); min-width: 0; }
+  .card::before { content: ""; position: absolute; left: -1px; top: 16px; width: 3px; height: 36px; background: var(--blood); border-radius: 0 2px 2px 0; }
+  .card-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+  .card h2 { font-family: var(--serif); font-size: 1rem; font-weight: 600; letter-spacing: .08em; color: var(--bone); }
+  .card h2 small { font-family: var(--sans); font-size: .74rem; color: var(--mute); font-weight: 400; letter-spacing: 0; margin-left: 8px; }
+
+  /* assistente */
+  .assistant { background: radial-gradient(600px 220px at 100% 0%, rgba(161, 15, 41, .18), transparent 70%), linear-gradient(180deg, var(--panel2), var(--panel)); }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .kpi { background: rgba(0, 0, 0, .35); border: 1px solid var(--line); border-radius: 5px; padding: 14px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .label { font-size: .72rem; color: var(--mute); letter-spacing: .08em; text-transform: uppercase; }
+  .value { font-family: var(--serif); font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .kpi .sub, .stat .sub { font-size: .75rem; color: var(--mute); }
+  .credit-txt { color: var(--credit) !important; }
+  .debt-txt { color: var(--blood-hi) !important; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { font-size: .78rem; background: rgba(255, 255, 255, .04); border: 1px solid var(--line2); padding: 5px 10px; border-radius: 99px; }
+  .chip.muted { color: var(--mute); }
+  .advice { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+  .adv { display: flex; gap: 10px; align-items: flex-start; font-size: .9rem; line-height: 1.5; padding: 9px 12px; background: rgba(0, 0, 0, .3); border-radius: 4px; border: 1px solid var(--line); }
+  .adv-dot { width: 7px; height: 7px; margin-top: 7px; flex-shrink: 0; border-radius: 50%; background: var(--mute); }
+  .adv.ok .adv-dot { background: var(--credit); }
+  .adv.tip .adv-dot { background: #c9b98f; }
+  .adv.alert { border-color: rgba(161, 15, 41, .55); }
+  .adv.alert .adv-dot { background: var(--blood-hi); box-shadow: 0 0 0 3px rgba(161, 15, 41, .3); }
+
+  /* onde está / ritmo */
+  .now-line { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .now-line .value { font-size: 1.7rem; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+  .stat { background: #0b0b0c; border: 1px solid var(--line); padding: 14px; border-radius: 5px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .stat .value { font-size: 1.2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .section-divider { border-top: 1px solid var(--line); padding-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .section-title { font-size: .84rem; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; background: var(--blood-hi); }
+  .dot.light { background: var(--bone); }
+  details { background: #0b0b0c; border: 1px solid var(--line); border-radius: 5px; padding: 12px 14px; }
+  summary { cursor: pointer; font-size: .86rem; font-weight: 600; user-select: none; }
+  .chap-table-wrap { margin-top: 12px; max-height: 300px; overflow-y: auto; border-top: 1px solid var(--line); padding-top: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: 8px; }
+  .chap-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; background: var(--panel); border: 1px solid var(--line); padding: 6px 8px; border-radius: 4px; font-size: .8rem; }
+  .chap-item input { width: 64px; padding: 3px 6px; font-size: .8rem; text-align: center; }
+
+  /* progresso */
+  .progress-block { display: flex; flex-direction: column; gap: 8px; }
+  .progress-header { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: .88rem; flex-wrap: wrap; }
+  .progress-header strong { font-family: var(--serif); font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+  .bar-bg { width: 100%; height: 12px; background: #0b0b0c; border: 1px solid var(--line); border-radius: 2px; overflow: hidden; }
+  .bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--blood-deep), var(--blood-hi)); transition: width .4s ease; }
+  .bar-fill.paper { background: linear-gradient(90deg, #6e6862, var(--bone)); }
+  .bar-fill.ink { background: linear-gradient(90deg, #2a2526, #8d8880); }
+
+  /* importador / planner */
+  .imp-panel { display: flex; flex-direction: column; gap: 14px; }
+  .msg { font-size: .82rem; color: var(--mute); min-height: 1.2em; }
+  .msg.ok { color: var(--credit); }
+  .msg.warn { color: #e8b4bc; }
+  .pick { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .item-list { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; }
+  .list-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #0b0b0c; border: 1px solid var(--line); padding: 8px 12px; border-radius: 4px; font-size: .86rem; }
+  .list-row-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .list-row-title { font-weight: 600; overflow-wrap: anywhere; }
+  .list-row-meta { font-size: .74rem; color: var(--mute); overflow-wrap: anywhere; }
+  .empty { font-size: .8rem; color: var(--mute); }
+  .kind-note { color: var(--mute); }
+
+  /* calendário */
+  .cal-controls { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+  .cal-nav { display: flex; align-items: center; gap: 10px; }
+  .cal-month-title { font-family: var(--serif); font-size: 1.05rem; min-width: 170px; text-align: center; text-transform: capitalize; }
+  .cal-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: .74rem; color: var(--mute); }
+  .cal-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .cal-summary { font-size: .86rem; color: var(--mute); }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+  .cal-weekday { text-align: center; font-size: .72rem; font-weight: 600; color: var(--mute); padding: 6px 0; letter-spacing: .08em; text-transform: uppercase; }
+  .cal-day { background: #0b0b0c; border: 1px solid var(--line); border-radius: 4px; min-height: 100px; padding: 6px; display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow: hidden; }
+  .cal-day.empty { background: transparent; border-color: transparent; }
+  .cal-day.today { border-color: var(--bone); box-shadow: inset 0 0 0 1px var(--bone); }
+  .cal-day.off-day { background: repeating-linear-gradient(-45deg, #0c0b0c, #0c0b0c 6px, #17100f 6px, #17100f 12px); border-color: rgba(161, 15, 41, .4); }
+  .cal-day.end-obra { border-color: var(--blood-hi); box-shadow: inset 0 0 0 1px var(--blood-hi); }
+  .cal-num { font-size: .78rem; font-weight: 700; color: var(--mute); display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+  .cal-day.today .cal-num { color: var(--bone); }
+  .hoje { font-size: .6rem; letter-spacing: .08em; color: var(--bone); }
+  .pgs { font-size: .66rem; color: var(--mute); }
+  .bal { font-size: .68rem; font-weight: 700; padding: 3px 5px; border-radius: 3px; line-height: 1.2; overflow-wrap: anywhere; }
+  .bal.credit { background: rgba(143, 191, 159, .14); color: var(--credit); }
+  .bal.debt { background: rgba(161, 15, 41, .24); color: #ffb3bd; }
+  .bal.even { color: var(--mute); }
+  .bal.muted { color: var(--mute); font-weight: 400; }
+  .bal.today-bal { color: var(--bone); background: rgba(255, 255, 255, .06); }
+  .tag { font-size: .66rem; padding: 3px 5px; border-radius: 3px; line-height: 1.25; overflow-wrap: anywhere; }
+  .tag.off { background: rgba(161, 15, 41, .2); color: #f2a9b4; border-left: 2px solid var(--blood); }
+  .tag.plan-ink { background: rgba(255, 255, 255, .05); color: var(--bone); border-left: 2px solid var(--bone); }
+  .tag.plan-blood { background: rgba(161, 15, 41, .14); color: #f5c0c8; border-left: 2px solid var(--blood-hi); }
+  .tag.milestone-cap { background: rgba(143, 191, 159, .14); color: var(--credit); font-weight: 600; }
+  .tag.milestone-obra { background: rgba(211, 28, 60, .2); color: #ffd0d7; font-weight: 600; }
+  @media (max-width: 680px) {
+    .cal-day { min-height: 80px; padding: 4px; }
+    .tag, .bal { font-size: .6rem; }
+  }
+
+  /* modal / toast */
+  .modal { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .72); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .modal-card { background: var(--panel2); border: 1px solid var(--line2); border-radius: 6px; padding: 20px; width: min(560px, 100%); display: flex; flex-direction: column; gap: 12px; }
+  .modal-card h2 { font-family: var(--serif); font-size: 1.05rem; }
+  textarea { min-height: 150px; font-family: ui-monospace, Menlo, monospace; font-size: .78rem; resize: vertical; }
+  .toast { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: max(16px, env(safe-area-inset-bottom, 0px)); z-index: 60; background: var(--panel2); border: 1px solid var(--line2); border-left: 3px solid var(--blood-hi); color: var(--bone); padding: 10px 14px; border-radius: 4px; font-size: .84rem; max-width: min(360px, calc(100vw - 32px)); opacity: 0; transform: translateY(10px); transition: opacity .25s, transform .25s; pointer-events: none; }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.ok { border-left-color: var(--credit); }
+
+  /* estante */
+  .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 22px; }
+  .vol-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .vol-cover { position: relative; aspect-ratio: 0.7; border-radius: 3px 6px 6px 3px; background: linear-gradient(160deg, #1b1718, #0a0809 70%); border: 1px solid #2d2526; box-shadow: inset 10px 0 12px -10px rgba(0, 0, 0, .9), 0 12px 22px rgba(0, 0, 0, .5); overflow: hidden; cursor: pointer; transition: transform .2s; max-width: 100%; }
+  .vol-cover:hover { transform: translateY(-3px); }
+  .vol-cover::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 7px; background: linear-gradient(90deg, var(--blood-deep), var(--blood)); z-index: 2; }
+  .vol-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .vol-ph { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--serif); font-size: 1.3rem; color: var(--mute); letter-spacing: .06em; }
+  .vol-label { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 10px 8px; background: linear-gradient(transparent, rgba(0, 0, 0, .9)); font-size: .74rem; z-index: 3; color: var(--bone); }
+  .vol-meta { display: flex; flex-direction: column; gap: 2px; font-size: .78rem; color: var(--mute); }
+  .vol-meta strong { color: var(--bone); font-family: var(--serif); font-size: .95rem; }
+  .reader-top { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; }
+  .reader-top h2 { font-family: var(--serif); font-size: 1.05rem; }
+  .reader-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .reader-tools select { width: auto; min-width: 180px; padding: 7px 10px; font-size: .84rem; }
+  .reader-empty { text-align: center; padding: 36px 10px; color: var(--mute); font-family: var(--serif); font-size: 1rem; line-height: 1.6; }
+
+  /* livro */
+  .reader-stage { perspective: 2400px; display: flex; justify-content: center; padding: 22px 0 8px; overflow: hidden; }
+  .book { position: relative; width: min(92vw, 860px); aspect-ratio: 1.36; transform-style: preserve-3d; transition: transform .9s cubic-bezier(.5, .05, .2, 1); }
+  .book.closed { transform: translateX(-25%); }
+  .book-shadow { position: absolute; left: 6%; right: 6%; bottom: -14px; height: 26px; background: radial-gradient(closest-side, rgba(0, 0, 0, .8), transparent); filter: blur(4px); z-index: 0; }
+  .half { position: absolute; top: 0; width: 50%; height: 100%; overflow: hidden; background: #0b0b0c; transition: opacity .6s ease .2s; z-index: 1; }
+  .half.left { left: 0; }
+  .half.right { right: 0; }
+  .book.closed .half, .book.closed .spine { opacity: 0; }
+  .book.wide .half.left, .book.wide .spine { display: none; }
+  .book.wide .half.right { left: 0; right: auto; width: 100%; }
+  .book.wide .half.right::after { background: none; }
+  .half::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+  .half.left::after { background: linear-gradient(to left, rgba(0, 0, 0, .38), transparent 16%); }
+  .half.right::after { background: linear-gradient(to right, rgba(0, 0, 0, .38), transparent 16%); }
+  .spine { position: absolute; left: 50%; top: 0; height: 100%; width: 46px; margin-left: -23px; pointer-events: none; z-index: 5; transition: opacity .6s; background: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .14) 36%, rgba(0, 0, 0, .65) 50%, rgba(0, 0, 0, .14) 64%, transparent 100%); }
+  .page-body { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(120% 90% at 50% 40%, #f7f2e6 0%, #e9e2d1 100%); color: var(--ink); display: flex; align-items: center; justify-content: center; }
+  .page-body::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .45; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='p'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .2 0 0 0 0 .15 0 0 0 0 .1 0 0 0 .12 0'/></filter><rect width='100%' height='100%' filter='url(%23p)'/></svg>"); }
+  .page-body.is-blank::before { display: none; }
+  .page-body img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--paper); }
+  .folio { position: absolute; bottom: 10px; left: 0; right: 0; text-align: center; font-size: .7rem; color: var(--folio); letter-spacing: .16em; z-index: 2; }
+  .ph { display: flex; flex-direction: column; align-items: center; gap: 8px; font-family: var(--serif); text-align: center; padding: 16px; }
+  .ph-cap { font-size: .8rem; letter-spacing: .22em; text-transform: uppercase; color: var(--folio); }
+  .ph-pg { font-size: clamp(2.4rem, 6vw, 4.4rem); font-weight: 700; line-height: 1; }
+  .ph-note { font-family: var(--sans); font-size: .68rem; color: #8c8273; }
+  .leaf { position: absolute; top: 0; width: 50%; height: 100%; display: none; transform-style: preserve-3d; z-index: 8; transition: transform .8s cubic-bezier(.4, .05, .2, 1); pointer-events: none; }
+  .leaf.from-right { right: 0; transform-origin: left center; transform: rotateY(0deg); }
+  .leaf.from-left { left: 0; transform-origin: right center; transform: rotateY(0deg); }
+  .leaf.from-right.turning { transform: rotateY(-180deg); }
+  .leaf.from-left.turning { transform: rotateY(180deg); }
+  .leaf .face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+  .leaf .face.back { transform: rotateY(180deg); }
+  .leaf .face::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to right, rgba(0, 0, 0, .14), transparent 30%); }
+  .leaf.from-left .face::after { background: linear-gradient(to left, rgba(0, 0, 0, .14), transparent 30%); }
+  .cover { position: absolute; right: 0; top: 0; width: 50%; height: 100%; transform-origin: left center; transform-style: preserve-3d; transition: transform .9s cubic-bezier(.5, .05, .2, 1); z-index: 20; cursor: pointer; }
+  .cover.open { transform: rotateY(-180deg); cursor: default; }
+  .cover.gone { display: none; }
+  .cover .face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 0 6px 6px 0; overflow: hidden; }
+  .cover-front { background: #0a0809; border: 1px solid #2d2526; box-shadow: inset -12px 0 18px -12px rgba(0, 0, 0, .8); }
+  .cover-art { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: linear-gradient(160deg, #1b1718, #0a0809 70%); }
+  .cover-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .cover-ph { font-family: var(--serif); font-size: 1.5rem; letter-spacing: .08em; color: var(--mute); }
+  .cover-label { position: absolute; left: 0; right: 0; bottom: 0; padding: 22px 14px 12px; background: linear-gradient(transparent, rgba(0, 0, 0, .92)); text-align: center; font-size: .8rem; letter-spacing: .08em; z-index: 2; }
+  .cover-back { transform: rotateY(180deg); background: #e9e2d1; color: var(--ink); display: flex; align-items: center; justify-content: center; font-family: var(--serif); font-size: .9rem; padding: 24px; text-align: center; }
+  .pg-indicator { font-size: .84rem; color: var(--mute); text-align: center; font-variant-numeric: tabular-nums; }
+  .reader-nav { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+  .reader-hint { font-size: .76rem; color: var(--mute); text-align: center; }
+
+  /* páginas */
+  .pg-chap { border: 1px solid var(--line); border-radius: 5px; background: #0b0b0c; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+  .pg-chap-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+  .thumb { display: flex; flex-direction: column; gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 6px; min-width: 0; }
+  .thumb.todo .thumb-img { opacity: .5; }
+  .thumb-img { position: relative; aspect-ratio: 0.72; background: var(--paper); color: var(--ink); border-radius: 2px; overflow: hidden; display: flex; align-items: center; justify-content: center; font-family: var(--serif); font-size: 1.1rem; }
+  .thumb-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .thumb-lbl { font-size: .72rem; color: var(--mute); display: flex; justify-content: space-between; gap: 4px; flex-wrap: wrap; }
+  .thumb-act { display: flex; gap: 4px; flex-wrap: wrap; }
+  .thumb-act button { padding: 4px 7px; font-size: .7rem; }
+  .stack-sm { display: flex; flex-direction: column; gap: 12px; }
+  .hdr-tabs-hidden { display: none; }
+
+  /* ===== estilo mangá (v8): preto e branco com vermelho de capa ===== */
+  :root {
+    --bg: #000; --panel: #0b0b0b; --panel2: #121212; --line: #262626; --line2: #4d4d4d;
+    --bone: #f2efe6; --mute: #9d998f; --blood: #c8001a; --blood-hi: #ff1f35; --blood-deep: #4a0008;
+    --credit: #bfe0c8; --paper: #f2efe6; --ink: #0b0b0b;
+    --serif: "Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif;
+    --display: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  body {
+    background:
+      radial-gradient(900px 520px at 105% -8%, rgba(255, 0, 0, .16), transparent 60%),
+      #000;
+  }
+  body::after {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: .55;
+    background-image: radial-gradient(rgba(255, 255, 255, .09) 1px, transparent 1.4px);
+    background-size: 5px 5px;
+  }
+  .topbar { border-bottom: 2px solid var(--bone); }
+  h1 { font-family: var(--display); font-weight: 900; font-size: 1.45rem; letter-spacing: .1em; text-transform: uppercase; }
+  .sub { color: var(--blood-hi); font-weight: 700; letter-spacing: .22em; }
+  .seal {
+    width: 58px; height: 58px; padding: 5px; background: var(--bone); color: #000;
+    border: 2px solid var(--bone); border-radius: 0; box-shadow: 4px 4px 0 var(--blood);
+  }
+  .seal svg { width: 100%; height: 100%; display: block; }
+  .tabs { background: #000; border: 2px solid var(--bone); border-radius: 0; }
+  .tab { border-radius: 0; text-transform: uppercase; letter-spacing: .12em; font-size: .78rem; }
+  .tab.active { background: var(--blood); color: #fff; }
+  .saved { background: #000; border: 2px solid #3a3a3a; border-radius: 0; text-transform: uppercase; letter-spacing: .06em; font-size: .7rem; }
+  .saved.warn { border-color: var(--blood); }
+  button {
+    border-radius: 0; border: 2px solid #000; box-shadow: 3px 3px 0 #000;
+    text-transform: uppercase; letter-spacing: .1em; font-size: .8rem;
+  }
+  button:hover { background: var(--blood-hi); transform: translate(-1px, -1px); box-shadow: 4px 4px 0 #000; }
+  button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #000; }
+  button.ghost { background: #000; color: var(--bone); border: 2px solid var(--bone); box-shadow: none; }
+  button.ghost:hover { background: var(--bone); color: #000; }
+  button.danger { background: #000; border: 2px solid var(--blood); color: #ffb3bd; box-shadow: none; }
+  button.danger:hover, button.danger[data-state="confirm"] { background: var(--blood); color: #fff; }
+  input, select, textarea { border-radius: 0; border: 2px solid #2a2a2a; background: #000; }
+  input:focus, select:focus, textarea:focus { border-color: var(--blood-hi); }
+  main { gap: 26px; }
+  .card {
+    background:
+      repeating-linear-gradient(-45deg, transparent 0 7px, rgba(255, 255, 255, .028) 7px 8px),
+      linear-gradient(180deg, #111, #080808);
+    border: 2px solid var(--bone); border-radius: 0; padding: 22px;
+    box-shadow: 8px 8px 0 var(--blood-deep);
+  }
+  .card::before { left: -2px; top: 0; width: 6px; height: 100%; background: var(--blood); border-radius: 0; }
+  .card h2 { font-family: var(--display); font-weight: 900; text-transform: uppercase; letter-spacing: .12em; font-size: .92rem; }
+  .card h2 small { font-family: var(--sans); text-transform: none; letter-spacing: 0; font-weight: 400; }
+  .assistant { overflow: hidden; }
+  .assistant > * { position: relative; z-index: 1; }
+  .flor-bg {
+    position: absolute; right: -36px; top: -40px; width: 250px; height: auto;
+    opacity: .16; filter: invert(1); pointer-events: none; z-index: 0;
+  }
+  .kpi, .stat { background: #000; border: 2px solid #2a2a2a; border-radius: 0; }
+  .kpi .value, .stat .value, .value { font-family: var(--display); font-weight: 900; }
+  .label { color: var(--mute); letter-spacing: .14em; }
+  .chip { border-radius: 0; background: #000; border: 2px solid #3a3a3a; text-transform: uppercase; font-size: .7rem; letter-spacing: .04em; }
+  .adv { border-radius: 0; background: #000; border: 2px solid #2a2a2a; }
+  .adv.alert { border: 2px solid var(--blood); background: rgba(200, 0, 26, .14); }
+  .adv.alert .adv-dot { background: var(--blood-hi); box-shadow: 0 0 0 3px rgba(255, 31, 53, .3); }
+  .adv.ok .adv-dot { background: var(--bone); }
+  .adv.tip .adv-dot { background: #7d7a72; }
+  details { border-radius: 0; background: #000; border: 2px solid #2a2a2a; }
+  summary { text-transform: uppercase; letter-spacing: .08em; font-size: .8rem; }
+  .section-divider { border-top: 2px solid #2a2a2a; }
+  .section-title .dot { border-radius: 0; transform: rotate(45deg); background: var(--blood-hi); }
+  .section-title .dot.light { background: var(--bone); }
+  .bar-bg { height: 14px; background: #000; border: 2px solid var(--bone); border-radius: 0; }
+  .bar-fill { background: repeating-linear-gradient(-45deg, var(--blood) 0 6px, var(--blood-deep) 6px 9px); }
+  .bar-fill.paper { background: repeating-linear-gradient(-45deg, var(--bone) 0 6px, #8d8a82 6px 9px); }
+  .bar-fill.ink { background: repeating-linear-gradient(-45deg, #2a2a2a 0 6px, #6a6a6a 6px 9px); }
+  .cal-day { border-radius: 0; background: #000; border: 1px solid #2a2a2a; }
+  .cal-day.today { border: 2px solid var(--bone); box-shadow: none; }
+  .cal-day.end-obra { border: 2px solid var(--blood-hi); }
+  .cal-weekday { color: var(--bone); letter-spacing: .14em; }
+  .tag.off { background: rgba(200, 0, 26, .22); border-left: 3px solid var(--blood); }
+  .tag.plan-blood { background: rgba(200, 0, 26, .18); border-left: 3px solid var(--blood-hi); }
+  .tag.milestone-obra { background: var(--blood); color: #fff; }
+  .modal-card { border: 2px solid var(--bone); border-radius: 0; box-shadow: 8px 8px 0 var(--blood-deep); background: #0b0b0b; }
+  .toast { border-radius: 0; border: 2px solid var(--bone); border-left: 6px solid var(--blood-hi); background: #000; }
+  .toast.ok { border-left-color: var(--bone); }
+  .shelf { gap: 26px; }
+  .vol-cover { border-radius: 0; border: 2px solid var(--bone); box-shadow: 6px 6px 0 var(--blood-deep); }
+  .vol-cover::before { width: 8px; background: var(--blood); }
+  .vol-label { background: #000; border-top: 2px solid var(--bone); text-transform: uppercase; letter-spacing: .06em; }
+  .vol-meta strong { font-family: var(--display); }
+  .book-shadow { background: radial-gradient(closest-side, rgba(255, 0, 0, .35), transparent); }
+  .reader-nav button, #btnNextPg, #btnPrevPg { box-shadow: 3px 3px 0 #000; }
+
+  /* arte original: fundo, capas vazias da estante e marca nos cartões */
+  .bg-grow { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+  .bg-grow svg { position: absolute; opacity: 0; transform-origin: 50% 100%; height: auto; animation: grow 9s ease-out both, sway 7s ease-in-out infinite; }
+  @keyframes grow { from { opacity: 0; scale: 0.1; } to { opacity: 0.26; scale: 1; } }
+  @keyframes sway { 0%, 100% { rotate: -4deg; } 50% { rotate: 4deg; } }
+  .shelf { perspective: 1000px; }
+  .vol-cover { transition: transform .35s ease, box-shadow .35s ease; transform-origin: left center; }
+  .vol-cover:hover { transform: translate(10px, -6px) rotateY(-16deg); box-shadow: 14px 10px 0 var(--blood-deep); }
+  .vol-cover.pulling { animation: pull .5s cubic-bezier(.4, .05, .2, 1) forwards; z-index: 5; }
+  @keyframes pull {
+    0% { transform: translate(0, 0) rotateY(0); }
+    50% { transform: translate(26px, -14px) rotateY(-34deg) scale(1.04); }
+    100% { transform: translate(64px, -8px) rotateY(-72deg) scale(1.06); opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bg-grow svg { animation: none; opacity: 0.2; }
+    .vol-cover.pulling { animation: none; opacity: 0; }
+  }
+  .card::after { content: ""; position: absolute; right: 10px; bottom: 10px; width: 150px; height: 170px; background: var(--tile) center / contain no-repeat; opacity: 0.12; pointer-events: none; }
+  .assistant::after { display: none; }
+  .vol-ph { flex-direction: column; overflow: hidden; }
+  .vol-ph svg, .cover-art svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .vol-ph span, .cover-ph { position: absolute; top: 10px; left: 12px; z-index: 3; background: #000; border: 1px solid var(--bone); padding: 2px 7px; font-family: var(--display); font-weight: 900; font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; color: var(--bone); }
+  .empty-art svg { width: 150px; height: auto; display: block; margin: 0 auto 14px; }
+
+  /* corte da página dupla: a cena se abre ao meio */
+  .cut-scene { position: absolute; inset: 0; z-index: 12; pointer-events: none; perspective: 2400px; }
+  .cut-half { position: absolute; inset: 0; overflow: hidden; backface-visibility: hidden; }
+  .cut-half.l { clip-path: inset(0 50% 0 0); transform-origin: right center; }
+  .cut-half.r { clip-path: inset(0 0 0 50%); transform-origin: left center; }
+  .cut-piece { position: absolute; top: 0; bottom: 0; overflow: hidden; }
+  .cut-piece .page-body { position: absolute; inset: 0; }
+  .cut-seam { position: absolute; top: 0; bottom: 0; left: 50%; width: 46px; margin-left: -23px; z-index: 2; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(0, 0, 0, .6) 50%, transparent); }
+
+  /* modo leitura: só a estante e o leitor; o resto fica oculto */
+  body.read-only #viewPanel, body.read-only #viewPages { display: none !important; }
+  body.read-only .tab:not([data-view="viewShelf"]) { display: none !important; }
+  body.read-only .hdr-actions > button:not(#btnEditor), body.read-only .hdr-actions > .saved:not(#cloudStatus), body.read-only .hdr-actions > input { display: none !important; }
+  body.read-only #btnToggleVols, body.read-only #volsPanel, body.read-only #btnDir, body.read-only .vol-card button[data-act="pages"] { display: none !important; }
+</style>
+</head>
+<body class="read-only">
+
+<header class="topbar">
+  <div class="brand">
+    <div class="seal" aria-hidden="true"><svg viewBox="0 0 300 360" role="img" aria-label="Flor-olho, símbolo de Aku no Hana">
+<path d="M213.9 117.5 Q233.3 114.9 248.0 87.0" stroke="#000" stroke-width="1.64" fill="none" stroke-linecap="round"/>
+<path d="M213.3 121.0 Q230.9 118.4 244.8 91.1" stroke="#000" stroke-width="1.52" fill="none" stroke-linecap="round"/>
+<path d="M213.3 123.6 Q226.0 143.3 241.8 148.0" stroke="#000" stroke-width="1.15" fill="none" stroke-linecap="round"/>
+<path d="M216.1 127.7 Q236.2 144.0 261.1 140.5" stroke="#000" stroke-width="1.48" fill="none" stroke-linecap="round"/>
+<path d="M211.6 132.3 Q232.2 141.2 257.2 126.7" stroke="#000" stroke-width="1.17" fill="none" stroke-linecap="round"/>
+<path d="M212.9 133.8 Q233.7 139.8 258.0 120.5" stroke="#000" stroke-width="1.7" fill="none" stroke-linecap="round"/>
+<path d="M211.9 138.5 Q230.0 141.6 251.5 119.4" stroke="#000" stroke-width="1.07" fill="none" stroke-linecap="round"/>
+<path d="M212.9 141.3 Q226.7 151.3 247.7 140.3" stroke="#000" stroke-width="1.7" fill="none" stroke-linecap="round"/>
+<path d="M209.2 144.2 Q220.8 167.1 241.3 174.7" stroke="#000" stroke-width="1.29" fill="none" stroke-linecap="round"/>
+<path d="M208.9 148.2 Q219.1 173.3 239.3 183.8" stroke="#000" stroke-width="1.35" fill="none" stroke-linecap="round"/>
+<path d="M204.6 150.9 Q208.5 172.8 222.4 181.9" stroke="#000" stroke-width="1.18" fill="none" stroke-linecap="round"/>
+<path d="M203.0 152.4 Q208.5 176.8 224.3 188.7" stroke="#000" stroke-width="1.69" fill="none" stroke-linecap="round"/>
+<path d="M201.9 156.9 Q209.4 178.7 229.6 186.4" stroke="#000" stroke-width="1.7" fill="none" stroke-linecap="round"/>
+<path d="M203.0 160.7 Q214.3 182.9 240.5 188.3" stroke="#000" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+<path d="M200.7 162.1 Q196.2 191.3 201.8 210.5" stroke="#000" stroke-width="1.99" fill="none" stroke-linecap="round"/>
+<path d="M196.6 163.8 Q213.4 174.7 244.6 162.8" stroke="#000" stroke-width="1.55" fill="none" stroke-linecap="round"/>
+<path d="M193.3 164.8 Q188.3 183.0 196.2 192.0" stroke="#000" stroke-width="1.16" fill="none" stroke-linecap="round"/>
+<path d="M191.6 168.4 Q207.7 184.1 241.6 178.9" stroke="#000" stroke-width="1.54" fill="none" stroke-linecap="round"/>
+<path d="M190.0 173.3 Q183.3 201.6 190.5 222.0" stroke="#000" stroke-width="1.33" fill="none" stroke-linecap="round"/>
+<path d="M185.7 172.5 Q175.8 201.8 178.2 224.5" stroke="#000" stroke-width="1.18" fill="none" stroke-linecap="round"/>
+<path d="M182.9 173.3 Q182.1 189.6 198.1 197.0" stroke="#000" stroke-width="1.71" fill="none" stroke-linecap="round"/>
+<path d="M179.1 173.9 Q181.4 191.0 201.9 198.6" stroke="#000" stroke-width="1.68" fill="none" stroke-linecap="round"/>
+<path d="M176.2 179.8 Q170.1 200.4 182.1 215.4" stroke="#000" stroke-width="1.81" fill="none" stroke-linecap="round"/>
+<path d="M175.6 181.4 Q161.9 206.7 163.5 227.9" stroke="#000" stroke-width="1.96" fill="none" stroke-linecap="round"/>
+<path d="M170.5 180.1 Q161.7 194.8 170.1 205.8" stroke="#000" stroke-width="1.07" fill="none" stroke-linecap="round"/>
+<path d="M167.7 179.8 Q166.5 193.6 184.5 201.6" stroke="#000" stroke-width="1.06" fill="none" stroke-linecap="round"/>
+<path d="M164.5 180.2 Q161.9 193.3 178.3 201.9" stroke="#000" stroke-width="1.03" fill="none" stroke-linecap="round"/>
+<path d="M159.4 184.0 Q158.6 197.1 178.7 206.0" stroke="#000" stroke-width="1.42" fill="none" stroke-linecap="round"/>
+<path d="M157.0 181.4 Q134.4 202.3 124.9 222.8" stroke="#000" stroke-width="1.56" fill="none" stroke-linecap="round"/>
+<path d="M153.4 181.4 Q149.1 193.8 164.3 205.0" stroke="#000" stroke-width="1.32" fill="none" stroke-linecap="round"/>
+<path d="M149.2 182.0 Q128.4 190.1 122.0 199.9" stroke="#000" stroke-width="1.63" fill="none" stroke-linecap="round"/>
+<path d="M147.5 184.2 Q137.0 194.5 144.9 206.8" stroke="#000" stroke-width="2.17" fill="none" stroke-linecap="round"/>
+<path d="M142.0 184.7 Q134.4 198.1 147.5 213.9" stroke="#000" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+<path d="M138.9 183.3 Q130.2 203.1 144.7 226.3" stroke="#000" stroke-width="1.27" fill="none" stroke-linecap="round"/>
+<path d="M134.8 185.2 Q110.5 200.0 102.2 220.5" stroke="#000" stroke-width="1.98" fill="none" stroke-linecap="round"/>
+<path d="M132.7 180.0 Q122.6 195.4 133.1 216.4" stroke="#000" stroke-width="1.03" fill="none" stroke-linecap="round"/>
+<path d="M131.2 179.9 Q113.3 188.0 111.1 202.9" stroke="#000" stroke-width="2.15" fill="none" stroke-linecap="round"/>
+<path d="M125.5 182.1 Q94.5 192.0 76.6 208.2" stroke="#000" stroke-width="1.44" fill="none" stroke-linecap="round"/>
+<path d="M124.5 177.1 Q117.9 189.0 131.8 207.6" stroke="#000" stroke-width="1.75" fill="none" stroke-linecap="round"/>
+<path d="M118.1 178.1 Q97.7 185.3 92.6 202.9" stroke="#000" stroke-width="1.96" fill="none" stroke-linecap="round"/>
+<path d="M117.5 176.5 Q90.4 185.2 77.1 203.8" stroke="#000" stroke-width="1.9" fill="none" stroke-linecap="round"/>
+<path d="M115.2 171.8 Q99.3 186.6 102.9 213.6" stroke="#000" stroke-width="1.96" fill="none" stroke-linecap="round"/>
+<path d="M110.6 170.2 Q84.9 167.2 69.9 174.1" stroke="#000" stroke-width="1.87" fill="none" stroke-linecap="round"/>
+<path d="M110.5 168.1 Q88.5 163.9 77.0 170.1" stroke="#000" stroke-width="1.97" fill="none" stroke-linecap="round"/>
+<path d="M105.2 169.1 Q78.5 175.4 64.9 196.0" stroke="#000" stroke-width="1.42" fill="none" stroke-linecap="round"/>
+<path d="M104.8 163.0 Q84.2 153.9 72.6 155.8" stroke="#000" stroke-width="1.78" fill="none" stroke-linecap="round"/>
+<path d="M99.0 163.8 Q74.5 157.5 59.2 164.3" stroke="#000" stroke-width="1.99" fill="none" stroke-linecap="round"/>
+<path d="M100.3 159.2 Q87.5 166.8 89.6 190.2" stroke="#000" stroke-width="1.7" fill="none" stroke-linecap="round"/>
+<path d="M97.4 157.0 Q77.2 146.6 64.6 149.3" stroke="#000" stroke-width="1.42" fill="none" stroke-linecap="round"/>
+<path d="M94.3 154.3 Q71.1 159.6 59.7 184.3" stroke="#000" stroke-width="2.1" fill="none" stroke-linecap="round"/>
+<path d="M92.7 151.1 Q79.4 163.5 83.6 195.2" stroke="#000" stroke-width="1.53" fill="none" stroke-linecap="round"/>
+<path d="M94.2 147.3 Q75.1 156.9 70.0 187.2" stroke="#000" stroke-width="1.57" fill="none" stroke-linecap="round"/>
+<path d="M89.2 144.4 Q71.7 140.8 60.7 155.4" stroke="#000" stroke-width="1.67" fill="none" stroke-linecap="round"/>
+<path d="M90.3 140.1 Q72.3 144.0 63.6 168.8" stroke="#000" stroke-width="1.33" fill="none" stroke-linecap="round"/>
+<path d="M87.0 137.7 Q66.0 125.8 48.1 130.4" stroke="#000" stroke-width="2.09" fill="none" stroke-linecap="round"/>
+<path d="M85.6 135.4 Q66.6 129.7 51.5 143.7" stroke="#000" stroke-width="1.83" fill="none" stroke-linecap="round"/>
+<path d="M85.3 131.9 Q66.8 112.7 49.9 108.2" stroke="#000" stroke-width="1.84" fill="none" stroke-linecap="round"/>
+<path d="M82.0 127.7 Q67.0 118.1 53.1 127.8" stroke="#000" stroke-width="2.13" fill="none" stroke-linecap="round"/>
+<path d="M86.4 123.8 Q73.6 117.3 61.8 129.7" stroke="#000" stroke-width="1.09" fill="none" stroke-linecap="round"/>
+<path d="M86.7 122.0 Q67.9 105.0 48.1 104.1" stroke="#000" stroke-width="2.08" fill="none" stroke-linecap="round"/>
+<path d="M82.7 118.9 Q63.1 119.6 47.2 145.8" stroke="#000" stroke-width="2.06" fill="none" stroke-linecap="round"/>
+<path d="M85.8 113.4 Q63.4 104.4 38.9 118.0" stroke="#000" stroke-width="1.58" fill="none" stroke-linecap="round"/>
+<path d="M82.5 109.6 Q70.9 100.3 56.1 110.8" stroke="#000" stroke-width="1.62" fill="none" stroke-linecap="round"/>
+<path d="M86.6 108.4 Q75.4 90.9 59.9 89.5" stroke="#000" stroke-width="1.02" fill="none" stroke-linecap="round"/>
+<path d="M85.8 104.2 Q76.0 97.3 62.3 109.8" stroke="#000" stroke-width="1.75" fill="none" stroke-linecap="round"/>
+<path d="M88.8 101.6 Q72.8 77.5 50.7 68.3" stroke="#000" stroke-width="2.17" fill="none" stroke-linecap="round"/>
+<path d="M88.3 99.0 Q83.8 80.4 72.8 76.5" stroke="#000" stroke-width="1.32" fill="none" stroke-linecap="round"/>
+<path d="M88.5 95.4 Q76.2 69.3 56.7 57.5" stroke="#000" stroke-width="1.31" fill="none" stroke-linecap="round"/>
+<path d="M87.0 91.0 Q78.0 69.3 59.9 63.4" stroke="#000" stroke-width="1.11" fill="none" stroke-linecap="round"/>
+<path d="M89.7 88.6 Q73.7 83.6 51.0 102.6" stroke="#000" stroke-width="2.13" fill="none" stroke-linecap="round"/>
+<path d="M91.5 83.8 Q92.8 62.2 84.5 53.4" stroke="#000" stroke-width="1.08" fill="none" stroke-linecap="round"/>
+<path d="M95.4 81.4 Q89.5 64.0 71.9 61.3" stroke="#000" stroke-width="2.11" fill="none" stroke-linecap="round"/>
+<path d="M98.1 81.0 Q84.9 68.8 59.8 76.0" stroke="#000" stroke-width="1.13" fill="none" stroke-linecap="round"/>
+<path d="M100.3 78.8 Q92.2 67.2 72.1 71.8" stroke="#000" stroke-width="1.37" fill="none" stroke-linecap="round"/>
+<path d="M102.3 74.2 Q89.9 61.9 63.3 68.6" stroke="#000" stroke-width="1.42" fill="none" stroke-linecap="round"/>
+<path d="M103.5 73.3 Q107.1 55.7 98.0 48.4" stroke="#000" stroke-width="1.66" fill="none" stroke-linecap="round"/>
+<path d="M105.3 69.6 Q88.5 53.7 54.4 59.4" stroke="#000" stroke-width="1.98" fill="none" stroke-linecap="round"/>
+<path d="M108.3 66.8 Q100.4 45.6 74.6 38.4" stroke="#000" stroke-width="1.61" fill="none" stroke-linecap="round"/>
+<path d="M109.9 62.0 Q118.4 39.8 112.2 25.6" stroke="#000" stroke-width="1.85" fill="none" stroke-linecap="round"/>
+<path d="M114.7 62.9 Q103.9 51.5 75.5 56.7" stroke="#000" stroke-width="1.16" fill="none" stroke-linecap="round"/>
+<path d="M115.3 60.2 Q108.1 47.8 82.7 49.5" stroke="#000" stroke-width="1.1" fill="none" stroke-linecap="round"/>
+<path d="M119.9 56.8 Q114.6 37.5 88.3 29.8" stroke="#000" stroke-width="1.29" fill="none" stroke-linecap="round"/>
+<path d="M122.8 58.2 Q124.8 43.3 108.8 35.9" stroke="#000" stroke-width="1.32" fill="none" stroke-linecap="round"/>
+<path d="M126.5 53.3 Q122.9 35.4 97.2 27.2" stroke="#000" stroke-width="2.16" fill="none" stroke-linecap="round"/>
+<path d="M129.4 56.2 Q131.7 44.1 115.7 37.9" stroke="#000" stroke-width="1.57" fill="none" stroke-linecap="round"/>
+<path d="M133.4 56.0 Q124.7 40.3 93.2 36.5" stroke="#000" stroke-width="1.32" fill="none" stroke-linecap="round"/>
+<path d="M135.4 54.3 Q129.3 43.9 103.0 43.0" stroke="#000" stroke-width="1.37" fill="none" stroke-linecap="round"/>
+<path d="M138.9 52.4 Q153.4 33.7 150.8 15.7" stroke="#000" stroke-width="1.79" fill="none" stroke-linecap="round"/>
+<path d="M143.5 50.0 Q146.9 33.7 128.3 20.0" stroke="#000" stroke-width="2.18" fill="none" stroke-linecap="round"/>
+<path d="M145.5 50.8 Q140.8 31.8 110.1 19.7" stroke="#000" stroke-width="2.0" fill="none" stroke-linecap="round"/>
+<path d="M151.0 51.2 Q171.2 33.3 175.0 13.1" stroke="#000" stroke-width="1.17" fill="none" stroke-linecap="round"/>
+<path d="M153.5 52.1 Q174.3 33.5 178.9 12.1" stroke="#000" stroke-width="1.99" fill="none" stroke-linecap="round"/>
+<path d="M157.4 50.0 Q175.7 33.6 176.1 13.1" stroke="#000" stroke-width="1.28" fill="none" stroke-linecap="round"/>
+<path d="M158.8 54.8 Q159.5 39.1 136.9 23.7" stroke="#000" stroke-width="2.0" fill="none" stroke-linecap="round"/>
+<path d="M164.0 52.7 Q183.1 38.7 184.9 18.9" stroke="#000" stroke-width="1.59" fill="none" stroke-linecap="round"/>
+<path d="M166.2 52.2 Q181.4 35.3 176.4 12.0" stroke="#000" stroke-width="1.64" fill="none" stroke-linecap="round"/>
+<path d="M170.0 57.8 Q179.1 39.2 165.3 14.6" stroke="#000" stroke-width="1.09" fill="none" stroke-linecap="round"/>
+<path d="M173.6 54.9 Q193.1 49.4 197.5 36.0" stroke="#000" stroke-width="2.17" fill="none" stroke-linecap="round"/>
+<path d="M176.5 58.3 Q196.8 50.0 201.9 32.8" stroke="#000" stroke-width="1.92" fill="none" stroke-linecap="round"/>
+<path d="M180.6 58.6 Q185.9 47.8 170.6 29.5" stroke="#000" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+<path d="M183.0 62.2 Q188.6 44.3 169.4 18.3" stroke="#000" stroke-width="1.07" fill="none" stroke-linecap="round"/>
+<path d="M186.0 61.4 Q209.2 54.2 218.1 35.4" stroke="#000" stroke-width="1.35" fill="none" stroke-linecap="round"/>
+<path d="M188.7 64.8 Q197.8 50.4 185.4 24.6" stroke="#000" stroke-width="2.07" fill="none" stroke-linecap="round"/>
+<path d="M192.7 64.0 Q203.5 43.1 187.4 9.0" stroke="#000" stroke-width="1.55" fill="none" stroke-linecap="round"/>
+<path d="M196.7 67.5 Q210.5 57.4 206.5 32.5" stroke="#000" stroke-width="1.25" fill="none" stroke-linecap="round"/>
+<path d="M196.2 73.4 Q209.3 60.2 203.2 31.7" stroke="#000" stroke-width="1.63" fill="none" stroke-linecap="round"/>
+<path d="M198.2 76.2 Q220.9 70.3 231.3 48.3" stroke="#000" stroke-width="2.06" fill="none" stroke-linecap="round"/>
+<path d="M200.4 77.9 Q223.9 71.9 235.2 48.8" stroke="#000" stroke-width="1.03" fill="none" stroke-linecap="round"/>
+<path d="M202.6 78.2 Q218.5 71.4 220.4 47.4" stroke="#000" stroke-width="1.17" fill="none" stroke-linecap="round"/>
+<path d="M204.2 82.3 Q219.8 66.4 214.9 30.8" stroke="#000" stroke-width="1.9" fill="none" stroke-linecap="round"/>
+<path d="M205.6 86.9 Q232.5 91.1 252.7 79.2" stroke="#000" stroke-width="2.08" fill="none" stroke-linecap="round"/>
+<path d="M207.9 87.9 Q230.0 103.0 246.6 105.3" stroke="#000" stroke-width="1.71" fill="none" stroke-linecap="round"/>
+<path d="M209.8 91.0 Q221.7 82.2 219.9 54.1" stroke="#000" stroke-width="1.12" fill="none" stroke-linecap="round"/>
+<path d="M210.7 95.6 Q233.4 90.3 245.9 62.0" stroke="#000" stroke-width="1.32" fill="none" stroke-linecap="round"/>
+<path d="M211.0 98.2 Q229.9 115.3 245.8 118.5" stroke="#000" stroke-width="2.06" fill="none" stroke-linecap="round"/>
+<path d="M214.7 101.5 Q239.6 120.2 262.3 124.7" stroke="#000" stroke-width="1.66" fill="none" stroke-linecap="round"/>
+<path d="M212.0 105.4 Q233.4 109.8 251.5 93.7" stroke="#000" stroke-width="1.9" fill="none" stroke-linecap="round"/>
+<path d="M214.0 108.2 Q225.8 127.0 237.0 130.9" stroke="#000" stroke-width="1.15" fill="none" stroke-linecap="round"/>
+<path d="M214.7 111.1 Q229.6 125.8 244.6 123.8" stroke="#000" stroke-width="2.17" fill="none" stroke-linecap="round"/>
+<path d="M216.8 113.9 Q231.6 124.4 246.7 115.9" stroke="#000" stroke-width="1.47" fill="none" stroke-linecap="round"/>
+<circle cx="150" cy="118" r="72" fill="#000"/>
+<circle cx="150" cy="100" r="50" fill="#f4f1ea" stroke="#000" stroke-width="2"/>
+<line x1="107.1" y1="118.0" x2="192.9" y2="118.0" stroke="#000" stroke-width="0.9" opacity="0.8"/>
+<line x1="108.8" y1="122.2" x2="191.2" y2="122.2" stroke="#000" stroke-width="0.9" opacity="0.8"/>
+<line x1="110.9" y1="126.4" x2="189.1" y2="126.4" stroke="#000" stroke-width="0.9" opacity="0.8"/>
+<line x1="113.6" y1="130.6" x2="186.4" y2="130.6" stroke="#000" stroke-width="0.9" opacity="0.8"/>
+<line x1="117.0" y1="134.8" x2="183.0" y2="134.8" stroke="#000" stroke-width="0.9" opacity="0.8"/>
+<line x1="121.2" y1="139.0" x2="178.8" y2="139.0" stroke="#000" stroke-width="0.9" opacity="0.8"/>
+<line x1="126.8" y1="143.2" x2="173.2" y2="143.2" stroke="#000" stroke-width="0.9" opacity="0.8"/>
+<line x1="135.4" y1="147.4" x2="164.6" y2="147.4" stroke="#000" stroke-width="0.9" opacity="0.8"/>
+<path d="M128 62 Q150 36 172 62 Q158 74 150 74 Q142 74 128 62 Z" fill="#000"/>
+<path d="M150 186 C152 230 146 270 152 330" stroke="#000" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+<path d="M149 232 C128 222 112 226 100 246 C118 244 134 240 149 240 Z" fill="#000"/>
+<path d="M151 262 C170 250 196 240 214 214 C196 222 176 232 153 268 Z" fill="#000"/>
+<path d="M149 300 C136 292 124 296 116 308 C128 306 140 304 149 306 Z" fill="#000"/>
+</svg></div>
+    <div>
+      <h1>Aku no Hana</h1>
+      <p class="sub">Tracker de tradução</p>
+    </div>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button type="button" class="tab active" data-view="viewPanel">Painel</button>
+    <button type="button" class="tab" data-view="viewShelf">Estante</button>
+    <button type="button" class="tab" data-view="viewPages">Páginas</button>
+  </nav>
+  <div class="hdr-actions">
+    <button type="button" class="ghost small" id="btnEditor">Modo editor</button>
+    <button type="button" class="ghost small" id="btnExport">Backup</button>
+    <button type="button" class="ghost small" id="btnImport">Restaurar</button>
+    <button type="button" class="danger" id="btnReset">Apagar dados</button>
+    <input type="file" id="fileImport" accept=".json,application/json" hidden />
+    <span class="saved" id="lastSaved">—</span>
+    <span class="saved" id="cloudStatus">Conectando à nuvem…</span>
+  </div>
+</header>
+
+<!-- ============ PAINEL ============ -->
+<main id="viewPanel">
+  <section class="card assistant">
+    <svg class="flor-bg" aria-hidden="true" viewBox="0 0 300 360" role="img" aria-label="Flor-olho, símbolo de Aku no Hana">
+<path d="M213.9 117.5 Q233.3 114.9 248.0 87.0" stroke="#000" stroke-width="1.64" fill="none" stroke-linecap="round"/>
+<path d="M213.3 121.0 Q230.9 118.4 244.8 91.1" stroke="#000" stroke-width="1.52" fill="none" stroke-linecap="round"/>
+<path d="M213.3 123.6 Q226.0 143.3 241.8 148.0" stroke="#000" stroke-width="1.15" fill="none" stroke-linecap="round"/>
+<path d="M216.1 127.7 Q236.2 144.0 261.1 140.5" stroke="#000" stroke-width="1.48" fill="none" stroke-linecap="round"/>
+<path d="M211.6 132.3 Q232.2 141.2 257.2 126.7" stroke="#000" stroke-width="1.17" fill="none" stroke-linecap="round"/>
+<path d="M212.9 133.8 Q233.7 139.8 258.0 120.5" stroke="#000" stroke-width="1.7" fill="none" stroke-linecap="round"/>
+<path d="M211.9 138.5 Q230.0 141.6 251.5 119.4" stroke="#000" stroke-width="1.07" fill="none" stroke-linecap="round"/>
+<path d="M212.9 141.3 Q226.7 151.3 247.7 140.3" stroke="#000" stroke-width="1.7" fill="none" stroke-linecap="round"/>
+<path d="M209.2 144.2 Q220.8 167.1 241.3 174.7" stroke="#000" stroke-width="1.29" fill="none" stroke-linecap="round"/>
+<path d="M208.9 148.2 Q219.1 173.3 239.3 183.8" stroke="#000" stroke-width="1.35" fill="none" stroke-linecap="round"/>
+<path d="M204.6 150.9 Q208.5 172.8 222.4 181.9" stroke="#000" stroke-width="1.18" fill="none" stroke-linecap="round"/>
+<path d="M203.0 152.4 Q208.5 176.8 224.3 188.7" stroke="#000" stroke-width="1.69" fill="none" stroke-linecap="round"/>
+<path d="M201.9 156.9 Q209.4 178.7 229.6 186.4" stroke="#000" stroke-width="1.7" fill="none" stroke-linecap="round"/>
+<path d="M203.0 160.7 Q214.3 182.9 240.5 188.3" stroke="#000" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+<path d="M200.7 162.1 Q196.2 191.3 201.8 210.5" stroke="#000" stroke-width="1.99" fill="none" stroke-linecap="round"/>
+<path d="M196.6 163.8 Q213.4 174.7 244.6 162.8" stroke="#000" stroke-width="1.55" fill="none" stroke-linecap="round"/>
+<path d="M193.3 164.8 Q188.3 183.0 196.2 192.0" stroke="#000" stroke-width="1.16" fill="none" stroke-linecap="round"/>
+<path d="M191.6 168.4 Q207.7 184.1 241.6 178.9" stroke="#000" stroke-width="1.54" fill="none" stroke-linecap="round"/>
+<path d="M190.0 173.3 Q183.3 201.6 190.5 222.0" stroke="#000" stroke-width="1.33" fill="none" stroke-linecap="round"/>
+<path d="M185.7 172.5 Q175.8 201.8 178.2 224.5" stroke="#000" stroke-width="1.18" fill="none" stroke-linecap="round"/>
+<path d="M182.9 173.3 Q182.1 189.6 198.1 197.0" stroke="#000" stroke-width="1.71" fill="none" stroke-linecap="round"/>
+<path d="M179.1 173.9 Q181.4 191.0 201.9 198.6" stroke="#000" stroke-width="1.68" fill="none" stroke-linecap="round"/>
+<path d="M176.2 179.8 Q170.1 200.4 182.1 215.4" stroke="#000" stroke-width="1.81" fill="none" stroke-linecap="round"/>
+<path d="M175.6 181.4 Q161.9 206.7 163.5 227.9" stroke="#000" stroke-width="1.96" fill="none" stroke-linecap="round"/>
+<path d="M170.5 180.1 Q161.7 194.8 170.1 205.8" stroke="#000" stroke-width="1.07" fill="none" stroke-linecap="round"/>
+<path d="M167.7 179.8 Q166.5 193.6 184.5 201.6" stroke="#000" stroke-width="1.06" fill="none" stroke-linecap="round"/>
+<path d="M164.5 180.2 Q161.9 193.3 178.3 201.9" stroke="#000" stroke-width="1.03" fill="none" stroke-linecap="round"/>
+<path d="M159.4 184.0 Q158.6 197.1 178.7 206.0" stroke="#000" stroke-width="1.42" fill="none" stroke-linecap="round"/>
+<path d="M157.0 181.4 Q134.4 202.3 124.9 222.8" stroke="#000" stroke-width="1.56" fill="none" stroke-linecap="round"/>
+<path d="M153.4 181.4 Q149.1 193.8 164.3 205.0" stroke="#000" stroke-width="1.32" fill="none" stroke-linecap="round"/>
+<path d="M149.2 182.0 Q128.4 190.1 122.0 199.9" stroke="#000" stroke-width="1.63" fill="none" stroke-linecap="round"/>
+<path d="M147.5 184.2 Q137.0 194.5 144.9 206.8" stroke="#000" stroke-width="2.17" fill="none" stroke-linecap="round"/>
+<path d="M142.0 184.7 Q134.4 198.1 147.5 213.9" stroke="#000" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+<path d="M138.9 183.3 Q130.2 203.1 144.7 226.3" stroke="#000" stroke-width="1.27" fill="none" stroke-linecap="round"/>
+<path d="M134.8 185.2 Q110.5 200.0 102.2 220.5" stroke="#000" stroke-width="1.98" fill="none" stroke-linecap="round"/>
+<path d="M132.7 180.0 Q122.6 195.4 133.1 216.4" stroke="#000" stroke-width="1.03" fill="none" stroke-linecap="round"/>
+<path d="M131.2 179.9 Q113.3 188.0 111.1 202.9" stroke="#000" stroke-width="2.15" fill="none" stroke-linecap="round"/>
+<path d="M125.5 182.1 Q94.5 192.0 76.6 208.2" stroke="#000" stroke-width="1.44" fill="none" stroke-linecap="round"/>
+<path d="M124.5 177.1 Q117.9 189.0 131.8 207.6" stroke="#000" stroke-width="1.75" fill="none" stroke-linecap="round"/>
+<path d="M118.1 178.1 Q97.7 185.3 92.6 202.9" stroke="#000" stroke-width="1.96" fill="none" stroke-linecap="round"/>
+<path d="M117.5 176.5 Q90.4 185.2 77.1 203.8" stroke="#000" stroke-width="1.9" fill="none" stroke-linecap="round"/>
+<path d="M115.2 171.8 Q99.3 186.6 102.9 213.6" stroke="#000" stroke-width="1.96" fill="none" stroke-linecap="round"/>
+<path d="M110.6 170.2 Q84.9 167.2 69.9 174.1" stroke="#000" stroke-width="1.87" fill="none" stroke-linecap="round"/>
+<path d="M110.5 168.1 Q88.5 163.9 77.0 170.1" stroke="#000" stroke-width="1.97" fill="none" stroke-linecap="round"/>
+<path d="M105.2 169.1 Q78.5 175.4 64.9 196.0" stroke="#000" stroke-width="1.42" fill="none" stroke-linecap="round"/>
+<path d="M104.8 163.0 Q84.2 153.9 72.6 155.8" stroke="#000" stroke-width="1.78" fill="none" stroke-linecap="round"/>
+<path d="M99.0 163.8 Q74.5 157.5 59.2 164.3" stroke="#000" stroke-width="1.99" fill="none" stroke-linecap="round"/>
+<path d="M100.3 159.2 Q87.5 166.8 89.6 190.2" stroke="#000" stroke-width="1.7" fill="none" stroke-linecap="round"/>
+<path d="M97.4 157.0 Q77.2 146.6 64.6 149.3" stroke="#000" stroke-width="1.42" fill="none" stroke-linecap="round"/>
+<path d="M94.3 154.3 Q71.1 159.6 59.7 184.3" stroke="#000" stroke-width="2.1" fill="none" stroke-linecap="round"/>
+<path d="M92.7 151.1 Q79.4 163.5 83.6 195.2" stroke="#000" stroke-width="1.53" fill="none" stroke-linecap="round"/>
+<path d="M94.2 147.3 Q75.1 156.9 70.0 187.2" stroke="#000" stroke-width="1.57" fill="none" stroke-linecap="round"/>
+<path d="M89.2 144.4 Q71.7 140.8 60.7 155.4" stroke="#000" stroke-width="1.67" fill="none" stroke-linecap="round"/>
+<path d="M90.3 140.1 Q72.3 144.0 63.6 168.8" stroke="#000" stroke-width="1.33" fill="none" stroke-linecap="round"/>
+<path d="M87.0 137.7 Q66.0 125.8 48.1 130.4" stroke="#000" stroke-width="2.09" fill="none" stroke-linecap="round"/>
+<path d="M85.6 135.4 Q66.6 129.7 51.5 143.7" stroke="#000" stroke-width="1.83" fill="none" stroke-linecap="round"/>
+<path d="M85.3 131.9 Q66.8 112.7 49.9 108.2" stroke="#000" stroke-width="1.84" fill="none" stroke-linecap="round"/>
+<path d="M82.0 127.7 Q67.0 118.1 53.1 127.8" stroke="#000" stroke-width="2.13" fill="none" stroke-linecap="round"/>
+<path d="M86.4 123.8 Q73.6 117.3 61.8 129.7" stroke="#000" stroke-width="1.09" fill="none" stroke-linecap="round"/>
+<path d="M86.7 122.0 Q67.9 105.0 48.1 104.1" stroke="#000" stroke-width="2.08" fill="none" stroke-linecap="round"/>
+<path d="M82.7 118.9 Q63.1 119.6 47.2 145.8" stroke="#000" stroke-width="2.06" fill="none" stroke-linecap="round"/>
+<path d="M85.8 113.4 Q63.4 104.4 38.9 118.0" stroke="#000" stroke-width="1.58" fill="none" stroke-linecap="round"/>
+<path d="M82.5 109.6 Q70.9 100.3 56.1 110.8" stroke="#000" stroke-width="1.62" fill="none" stroke-linecap="round"/>
+<path d="M86.6 108.4 Q75.4 90.9 59.9 89.5" stroke="#000" stroke-width="1.02" fill="none" stroke-linecap="round"/>
+<path d="M85.8 104.2 Q76.0 97.3 62.3 109.8" stroke="#000" stroke-width="1.75" fill="none" stroke-linecap="round"/>
+<path d="M88.8 101.6 Q72.8 77.5 50.7 68.3" stroke="#000" stroke-width="2.17" fill="none" stroke-linecap="round"/>
+<path d="M88.3 99.0 Q83.8 80.4 72.8 76.5" stroke="#000" stroke-width="1.32" fill="none" stroke-linecap="round"/>
+<path d="M88.5 95.4 Q76.2 69.3 56.7 57.5" stroke="#000" stroke-width="1.31" fill="none" stroke-linecap="round"/>
+<path d="M87.0 91.0 Q78.0 69.3 59.9 63.4" stroke="#000" stroke-width="1.11" fill="none" stroke-linecap="round"/>
+<path d="M89.7 88.6 Q73.7 83.6 51.0 102.6" stroke="#000" stroke-width="2.13" fill="none" stroke-linecap="round"/>
+<path d="M91.5 83.8 Q92.8 62.2 84.5 53.4" stroke="#000" stroke-width="1.08" fill="none" stroke-linecap="round"/>
+<path d="M95.4 81.4 Q89.5 64.0 71.9 61.3" stroke="#000" stroke-width="2.11" fill="none" stroke-linecap="round"/>
+<path d="M98.1 81.0 Q84.9 68.8 59.8 76.0" stroke="#000" stroke-width="1.13" fill="none" stroke-linecap="round"/>
+<path d="M100.3 78.8 Q92.2 67.2 72.1 71.8" stroke="#000" stroke-width="1.37" fill="none" stroke-linecap="round"/>
+<path d="M102.3 74.2 Q89.9 61.9 63.3 68.6" stroke="#000" stroke-width="1.42" fill="none" stroke-linecap="round"/>
+<path d="M103.5 73.3 Q107.1 55.7 98.0 48.4" stroke="#000" stroke-width="1.66" fill="none" stroke-linecap="round"/>
+<path d="M105.3 69.6 Q88.5 53.7 54.4 59.4" stroke="#000" stroke-width="1.98" fill="none" stroke-linecap="round"/>
+<path d="M108.3 66.8 Q100.4 45.6 74.6 38.4" stroke="#000" stroke-width="1.61" fill="none" stroke-linecap="round"/>
+<path d="M109.9 62.0 Q118.4 39.8 112.2 25.6" stroke="#000" stroke-width="1.85" fill="none" stroke-linecap="round"/>
+<path d="M114.7 62.9 Q103.9 51.5 75.5 56.7" stroke="#000" stroke-width="1.16" fill="none" stroke-linecap="round"/>
+<path d="M115.3 60.2 Q108.1 47.8 82.7 49.5" stroke="#000" stroke-width="1.1" fill="none" stroke-linecap="round"/>
+<path d="M119.9 56.8 Q114.6 37.5 88.3 29.8" stroke="#000" stroke-width="1.29" fill="none" stroke-linecap="round"/>
+<path d="M122.8 58.2 Q124.8 43.3 108.8 35.9" stroke="#000" stroke-width="1.32" fill="none" stroke-linecap="round"/>
+<path d="M126.5 53.3 Q122.9 35.4 97.2 27.2" stroke="#000" stroke-width="2.16" fill="none" stroke-linecap="round"/>
+<path d="M129.4 56.2 Q131.7 44.1 115.7 37.9" stroke="#000" stroke-width="1.57" fill="none" stroke-linecap="round"/>
+<path d="M133.4 56.0 Q124.7 40.3 93.2 36.5" stroke="#000" stroke-width="1.32" fill="none" stroke-linecap="round"/>
+<path d="M135.4 54.3 Q129.3 43.9 103.0 43.0" stroke="#000" stroke-width="1.37" fill="none" stroke-linecap="round"/>
+<path d="M138.9 52.4 Q153.4 33.7 150.8 15.7" stroke="#000" stroke-width="1.79" fill="none" stroke-linecap="round"/>
+<path d="M143.5 50.0 Q146.9 33.7 128.3 20.0" stroke="#000" stroke-width="2.18" fill="none" stroke-linecap="round"/>
+<path d="M145.5 50.8 Q140.8 31.8 110.1 19.7" stroke="#000" stroke-width="2.0" fill="none" stroke-linecap="round"/>
+<path d="M151.0 51.2 Q171.2 33.3 175.0 13.1" stroke="#000" stroke-width="1.17" fill="none" stroke-linecap="round"/>
+<path d="M153.5 52.1 Q174.3 33.5 178.9 12.1" stroke="#000" stroke-width="1.99" fill="none" stroke-linecap="round"/>
+<path d="M157.4 50.0 Q175.7 33.6 176.1 13.1" stroke="#000" stroke-width="1.28" fill="none" stroke-linecap="round"/>
+<path d="M158.8 54.8 Q159.5 39.1 136.9 23.7" stroke="#000" stroke-width="2.0" fill="none" stroke-linecap="round"/>
+<path d="M164.0 52.7 Q183.1 38.7 184.9 18.9" stroke="#000" stroke-width="1.59" fill="none" stroke-linecap="round"/>
+<path d="M166.2 52.2 Q181.4 35.3 176.4 12.0" stroke="#000" stroke-width="1.64" fill="none" stroke-linecap="round"/>
+<path d="M170.0 57.8 Q179.1 39.2 165.3 14.6" stroke="#000" stroke-width="1.09" fill="none" stroke-linecap="round"/>
+<path d="M173.6 54.9 Q193.1 49.4 197.5 36.0" stroke="#000" stroke-width="2.17" fill="none" stroke-linecap="round"/>
+<path d="M176.5 58.3 Q196.8 50.0 201.9 32.8" stroke="#000" stroke-width="1.92" fill="none" stroke-linecap="round"/>
+<path d="M180.6 58.6 Q185.9 47.8 170.6 29.5" stroke="#000" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+<path d="M183.0 62.2 Q188.6 44.3 169.4 18.3" stroke="#000" stroke-width="1.07" fill="none" stroke-linecap="round"/>
+<path d="M186.0 61.4 Q209.2 54.2 218.1 35.4" stroke="#000" stroke-width="1.35" fill="none" stroke-linecap="round"/>
+<path d="M188.7 64.8 Q197.8 50.4 185.4 24.6" stroke="#000" stroke-width="2.07" fill="none" stroke-linecap="round"/>
+<path d="M192.7 64.0 Q203.5 43.1 187.4 9.0" stroke="#000" stroke-width="1.55" fill="none" stroke-linecap="round"/>
+<path d="M196.7 67.5 Q210.5 57.4 206.5 32.5" stroke="#000" stroke-width="1.25" fill="none" stroke-linecap="round"/>
+<path d="M196.2 73.4 Q209.3 60.2 203.2 31.7" stroke="#000" stroke-width="1.63" fill="none" stroke-linecap="round"/>
+<path d="M198.2 76.2 Q220.9 70.3 231.3 48.3" stroke="#000" stroke-width="2.06" fill="none" stroke-linecap="round"/>
+<path d="M200.4 77.9 Q223.9 71.9 235.2 48.8" stroke="#000" stroke-width="1.03" fill="none" stroke-linecap="round"/>
+<path d="M202.6 78.2 Q218.5 71.4 220.4 47.4" stroke="#000" stroke-width="1.17" fill="none" stroke-linecap="round"/>
+<path d="M204.2 82.3 Q219.8 66.4 214.9 30.8" stroke="#000" stroke-width="1.9" fill="none" stroke-linecap="round"/>
+<path d="M205.6 86.9 Q232.5 91.1 252.7 79.2" stroke="#000" stroke-width="2.08" fill="none" stroke-linecap="round"/>
+<path d="M207.9 87.9 Q230.0 103.0 246.6 105.3" stroke="#000" stroke-width="1.71" fill="none" stroke-linecap="round"/>
+<path d="M209.8 91.0 Q221.7 82.2 219.9 54.1" stroke="#000" stroke-width="1.12" fill="none" stroke-linecap="round"/>
+<path d="M210.7 95.6 Q233.4 90.3 245.9 62.0" stroke="#000" stroke-width="1.32" fill="none" stroke-linecap="round"/>
+<path d="M211.0 98.2 Q229.9 115.3 245.8 118.5" stroke="#000" stroke-width="2.06" fill="none" stroke-linecap="round"/>
+<path d="M214.7 101.5 Q239.6 120.2 262.3 124.7" stroke="#000" stroke-width="1.66" fill="none" stroke-linecap="round"/>
+<path d="M212.0 105.4 Q233.4 109.8 251.5 93.7" stroke="#000" stroke-width="1.9" fill="none" stroke-linecap="round"/>
+<path d="M214.0 108.2 Q225.8 127.0 237.0 130.9" stroke="#000" stroke-width="1.15" fill="none" stroke-linecap="round"/>
+<path d="M214.7 111.1 Q229.6 125.8 244.6 123.8" stroke="#000" stroke-width="2.17" fill="none" stroke-linecap="round"/>
+<path d="M216.8 113.9 Q231.6 124.4 246.7 115.9" stroke="#000" stroke-width="1.47" fill="none" stroke-linecap="round"/>
+<circle cx="150" cy="118" r="72" fill="#000"/>
+<circle cx="150" cy="100" r="50" fill="#f4f1ea" stroke="#000" stroke-width="2"/>
+<line x1="107.1" y1="118.0" x2="192.9" y2="118.0" stroke="#000" stroke-width="0.9" opacity="0.8"/>
+<line x1="108.8" y1="122.2" x2="191.2" y2="122.2" stroke="#000" stroke-width="0.9" opacity="0.8"/>
+<line x1="110.9" y1="126.4" x2="189.1" y2="126.4" stroke="#000" stroke-width="0.9" opacity="0.8"/>
+<line x1="113.6" y1="130.6" x2="186.4" y2="130.6" stroke="#000" stroke-width="0.9" opacity="0.8"/>
+<line x1="117.0" y1="134.8" x2="183.0" y2="134.8" stroke="#000" stroke-width="0.9" opacity="0.8"/>
+<line x1="121.2" y1="139.0" x2="178.8" y2="139.0" stroke="#000" stroke-width="0.9" opacity="0.8"/>
+<line x1="126.8" y1="143.2" x2="173.2" y2="143.2" stroke="#000" stroke-width="0.9" opacity="0.8"/>
+<line x1="135.4" y1="147.4" x2="164.6" y2="147.4" stroke="#000" stroke-width="0.9" opacity="0.8"/>
+<path d="M128 62 Q150 36 172 62 Q158 74 150 74 Q142 74 128 62 Z" fill="#000"/>
+<path d="M150 186 C152 230 146 270 152 330" stroke="#000" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+<path d="M149 232 C128 222 112 226 100 246 C118 244 134 240 149 240 Z" fill="#000"/>
+<path d="M151 262 C170 250 196 240 214 214 C196 222 176 232 153 268 Z" fill="#000"/>
+<path d="M149 300 C136 292 124 296 116 308 C128 306 140 304 149 306 Z" fill="#000"/>
+</svg>
+    <div class="card-header">
+      <h2>Assistente do dia <small id="asstDate"></small></h2>
+      <span class="hint" id="asstStatus"></span>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><span class="label">Importado hoje</span><span class="value" id="kpiHoje">0</span><span class="sub" id="kpiHojeSub">págs.</span></div>
+      <div class="kpi"><span class="label">Objetivo de hoje</span><span class="value" id="kpiMeta">—</span><span class="sub" id="kpiMetaSub">sem objetivo</span></div>
+      <div class="kpi"><span class="label">Saldo de hoje</span><span class="value" id="kpiSaldoDia">—</span><span class="sub" id="kpiSaldoDiaSub">—</span></div>
+      <div class="kpi"><span class="label">Saldo acumulado</span><span class="value" id="kpiSaldoTotal">0</span><span class="sub" id="kpiSaldoTotalSub">desde o 1º objetivo</span></div>
+      <div class="kpi"><span class="label">Faltam nos objetivos</span><span class="value" id="kpiFalta">0</span><span class="sub" id="kpiFaltaSub">passados + futuros</span></div>
+    </div>
+    <div class="chips" id="chipsToday"></div>
+    <ul class="advice" id="adviceList"></ul>
+  </section>
+
+  <section class="card">
+    <div class="card-header">
+      <h2>Onde você está <small id="lblVolBadge"></small></h2>
+      <button type="button" class="ghost small" id="btnGoImport">Ir para importar</button>
+    </div>
+    <div class="now-line">
+      <span class="value" id="capAtualTxt">Cap. 1</span>
+      <span class="hint" id="capPagsTxt">0/0 págs. importadas</span>
+    </div>
+    <p class="hint" id="capAntesTxt"></p>
+    <p class="hint">O progresso sai só das páginas importadas. Para registrar, use o importador abaixo.</p>
+  </section>
+
+  <section class="card">
+    <div class="card-header"><h2>Ritmo e previsão <small id="ritmoTxt"></small></h2></div>
+    <div class="grid">
+      <div class="field"><label for="minutosPorPag">Tempo médio por página (min)</label><input type="number" id="minutosPorPag" min="0.5" step="0.5" /></div>
+      <div class="field"><label for="diasOffCount">Dias off cadastrados</label><input type="text" id="diasOffCount" readonly /></div>
+    </div>
+
+    <div class="section-divider">
+      <div class="section-title"><span class="dot"></span><span>Para terminar o Capítulo <span id="estCapNum">1</span></span></div>
+      <div class="stats">
+        <div class="stat"><span class="label">Faltam no capítulo</span><span class="value" id="capRestPags">—</span><span class="sub" id="capRestCapsPct">—</span></div>
+        <div class="stat"><span class="label">Tempo de trabalho</span><span class="value" id="capHoras">—</span><span class="sub">no Krita</span></div>
+        <div class="stat"><span class="label">Dias úteis necessários</span><span class="value" id="capDias">—</span><span class="sub" id="capData">—</span></div>
+      </div>
+    </div>
+
+    <div class="section-divider">
+      <div class="section-title"><span class="dot light"></span><span>Para terminar a obra inteira (57 capítulos)</span></div>
+      <div class="stats">
+        <div class="stat"><span class="label">Restante total</span><span class="value" id="obraRestPags">—</span><span class="sub" id="obraRestCaps">—</span></div>
+        <div class="stat"><span class="label">Tempo total de trabalho</span><span class="value" id="obraHoras">—</span><span class="sub" id="obraHorasSub">—</span></div>
+        <div class="stat"><span class="label">Previsão (pulando dias off)</span><span class="value" id="obraData">—</span><span class="sub" id="obraDiasDetalhe">—</span></div>
+      </div>
+    </div>
+
+    <details>
+      <summary>Ajustar páginas por capítulo (1 a 57)</summary>
+      <p class="hint" style="margin-top:8px">Baseado na serialização original. Se alguma pasta sua tiver mais páginas, altere o número aqui.</p>
+      <div class="chap-table-wrap" id="chapTableWrap"></div>
+      <div class="actions" style="margin-top:12px">
+        <button type="button" class="ghost small" id="btnResetChaps">Restaurar contagem padrão</button>
+      </div>
+    </details>
+  </section>
+
+  <section class="card" id="cardImport">
+    <div class="card-header">
+      <h2>Importar páginas <small>é a única forma de registrar progresso</small></h2>
+      <div class="seg">
+        <button type="button" class="active" id="impModePags">Páginas avulsas</button>
+        <button type="button" id="impModeFolder">Pasta de capítulo fechado</button>
+      </div>
+    </div>
+    <div class="grid">
+      <div class="field"><label for="impCap">Capítulo</label><input type="number" id="impCap" min="1" max="57" /></div>
+      <div class="field"><label for="impDate">Dia em que foi feito</label><input type="date" id="impDate" /></div>
+    </div>
+
+    <div class="imp-panel" id="impPanelPags">
+      <div class="grid">
+        <div class="field"><label for="impStart">Número da 1ª página dos arquivos</label><input type="number" id="impStart" min="1" /></div>
+        <div class="field"><label for="impFiles">Imagens das páginas</label><input type="file" id="impFiles" accept="image/*" multiple /></div>
+      </div>
+      <p class="hint" id="impFilesInfo">Selecione as imagens na ordem das páginas. Cada arquivo vira uma página, a partir do número informado. Páginas que já existem são substituídas e não contam de novo.</p>
+      <div class="actions"><button type="button" id="btnImpPags" disabled>Importar imagens</button></div>
+      <div class="msg" id="impPagsMsg"></div>
+    </div>
+
+    <div class="imp-panel" id="impPanelFolder" hidden>
+      <div class="pick">
+        <button type="button" class="ghost" id="btnPickFolder">Escolher pasta do capítulo</button>
+        <input type="file" id="folderInput" webkitdirectory directory multiple hidden />
+      </div>
+      <p class="hint" id="impFolderInfo">Escolha a pasta de um capítulo já fechado. Cada imagem vira uma página da estante e o total entra na contagem do dia.</p>
+      <div class="actions"><button type="button" id="btnImpFolder" disabled>Confirmar e contar</button></div>
+      <div class="msg" id="impFolderMsg"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Progresso</h2>
+    <div class="progress-block">
+      <div class="progress-header"><span>Capítulo <span id="lblCapNum">1</span> (<span id="lblCapPags">0/0</span> págs.)</span><strong id="pctCap">0%</strong></div>
+      <div class="bar-bg"><div class="bar-fill" id="barCap"></div></div>
+    </div>
+    <div class="progress-block">
+      <div class="progress-header"><span>Volume <span id="lblVolNum">1</span> (<span id="lblVolPags">0/0</span> págs.)</span><strong id="pctVol">0%</strong></div>
+      <div class="bar-bg"><div class="bar-fill paper" id="barVol"></div></div>
+    </div>
+    <div class="progress-block">
+      <div class="progress-header"><span>Obra completa (<span id="lblTotalPags">0</span> / <span id="lblObraMax">0</span> págs.)</span><strong id="pctObra">0%</strong></div>
+      <div class="bar-bg"><div class="bar-fill" id="barObra"></div></div>
+    </div>
+    <div class="progress-block">
+      <div class="progress-header"><span>Capítulos concluídos (<span id="lblCapsFeitos">0</span> / 57)</span><strong id="pctCaps">0%</strong></div>
+      <div class="bar-bg"><div class="bar-fill ink" id="barCaps"></div></div>
+    </div>
+  </section>
+
+  <div class="grid-2">
+    <section class="card">
+      <h2>Períodos sem trabalhar</h2>
+      <div class="grid">
+        <div class="field"><label for="offStart">De</label><input type="date" id="offStart" /></div>
+        <div class="field"><label for="offEnd">Até</label><input type="date" id="offEnd" /></div>
+      </div>
+      <div class="field"><label for="offReason">Motivo (opcional)</label><input type="text" id="offReason" placeholder="Ex.: viagem, provas, Natal" /></div>
+      <div class="actions"><button type="button" class="ghost" id="btnAddOff">+ Adicionar período off</button></div>
+      <div class="item-list" id="offList"></div>
+    </section>
+
+    <section class="card" id="cardPlanner">
+      <h2>Planner <small>defina o objetivo do dia</small></h2>
+      <div class="seg" id="planKindSeg">
+        <button type="button" class="active" id="kindCap">Terminar capítulo</button>
+        <button type="button" id="kindPags">Fazer páginas</button>
+      </div>
+      <div class="grid">
+        <div class="field" id="fieldPlanCap"><label for="planCap">Capítulo</label><input type="number" id="planCap" min="1" max="57" /></div>
+        <div class="field" id="fieldPlanPags" hidden><label for="planPags">Páginas por dia</label><input type="number" id="planPags" min="1" /></div>
+        <div class="field"><label for="planStart" id="lblPlanStart">Começar em</label><input type="date" id="planStart" /></div>
+        <div class="field"><label for="planEnd" id="lblPlanEnd">Terminar até</label><input type="date" id="planEnd" /></div>
+      </div>
+      <div class="field"><label for="planTitle">Nome (opcional)</label><input type="text" id="planTitle" placeholder="Ex.: Fechar o volume 2" /></div>
+      <p class="hint" id="planHint"></p>
+      <div class="msg" id="planMsg"></div>
+      <div class="actions"><button type="button" id="btnAddPlan">+ Cadastrar objetivo</button></div>
+      <div class="item-list" id="planList"></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="cal-controls">
+      <div class="cal-nav">
+        <button type="button" class="ghost small" id="btnPrevMonth">&lt; Mês anterior</button>
+        <span class="cal-month-title" id="calMonthTitle"></span>
+        <button type="button" class="ghost small" id="btnNextMonth">Próximo mês &gt;</button>
+      </div>
+      <div class="cal-legend">
+        <span>Saldo: crédito / dívida</span>
+        <span>Verde = prazo de capítulo</span>
+        <span>Listrado = dia off</span>
+      </div>
+    </div>
+    <div class="cal-summary" id="calSummary"></div>
+    <div class="cal-grid" id="calGrid"></div>
+  </section>
+</main>
+
+<!-- ============ ESTANTE ============ -->
+<main id="viewShelf" hidden>
+  <section class="card" id="shelfSection">
+    <div class="card-header">
+      <h2>Estante <small>cada volume abre como um livro, com a primeira página como capa</small></h2>
+      <button type="button" class="ghost small" id="btnToggleVols">Faixas dos volumes</button>
+    </div>
+    <div id="volsPanel" hidden class="imp-panel">
+      <p class="hint">Digite o último capítulo de cada volume. O início é sempre o capítulo seguinte. O último volume tem que terminar no 57.</p>
+      <div class="grid" id="volEdit"></div>
+      <div class="actions"><button type="button" id="btnSaveVols">Salvar volumes</button></div>
+      <div class="msg" id="volMsg"></div>
+    </div>
+    <div class="shelf" id="shelfGrid"></div>
+  </section>
+
+  <section class="card" id="bookArea" hidden>
+    <div class="reader-top">
+      <div>
+        <h2 id="bookTitle">Volume 1</h2>
+        <p class="hint" id="readerInfo"></p>
+      </div>
+      <div class="reader-tools">
+        <button type="button" class="ghost small" id="btnBackShelf">← Estante</button>
+        <select id="readerChap" aria-label="Ir para capítulo"></select>
+        <button type="button" class="ghost small" id="btnDir"></button>
+      </div>
+    </div>
+    <div class="reader-empty" id="readerEmpty" hidden>Este volume ainda não tem páginas importadas.<br>Importe páginas no Painel.</div>
+
+    <div class="reader-stage" id="stage">
+      <div class="book closed" id="book">
+        <div class="book-shadow"></div>
+        <div class="half left"><div class="page-body" id="pL"></div></div>
+        <div class="half right"><div class="page-body" id="pR"></div></div>
+        <div class="spine"></div>
+        <div class="leaf" id="leaf">
+          <div class="face front page-body" id="leafFront"></div>
+          <div class="face back page-body" id="leafBack"></div>
+        </div>
+        <div class="cover" id="cover">
+          <div class="face cover-front">
+            <div class="cover-art" id="coverArt"></div>
+            <div class="cover-label" id="coverLabel">Volume</div>
+          </div>
+          <div class="face cover-back">Tradução em andamento.<br>Folha de guarda.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="reader-nav">
+      <button type="button" class="ghost" id="btnPrevPg">← Anterior</button>
+      <span class="pg-indicator" id="pgIndicator"></span>
+      <button type="button" id="btnNextPg">Próxima →</button>
+    </div>
+    <div class="actions" style="justify-content:center">
+      <button type="button" class="ghost small" id="btnCoverToggle">Abrir livro</button>
+    </div>
+    <p class="reader-hint">Setas do teclado viram páginas. Clique na página da direita para avançar e na da esquerda para voltar. Imagens em paisagem ocupam a página dupla inteira.</p>
+  </section>
+</main>
+
+<!-- ============ PÁGINAS ============ -->
+<main id="viewPages" hidden>
+  <section class="card">
+    <div class="card-header">
+      <h2>Páginas <small>troque uma imagem, remova ou adicione páginas no fim do capítulo</small></h2>
+      <div class="field" style="min-width:200px">
+        <label for="pgVol">Volume</label>
+        <select id="pgVol"></select>
+      </div>
+    </div>
+    <p class="hint">Remover uma página diminui o total do capítulo e renumera as seguintes. A contagem de dias já registrada não muda. Para remover, toque em "Remover" e depois em "Confirmar".</p>
+    <div class="stack-sm" id="pgChapters"></div>
+  </section>
+</main>
+
+<!-- Backup -->
+<div class="modal" id="exportBox" hidden>
+  <div class="modal-card">
+    <h2>Backup</h2>
+    <p class="hint">Copie o texto e guarde. Para restaurar, cole o texto aqui e toque em "Restaurar colado". As imagens não entram no backup.</p>
+    <textarea id="exportText" spellcheck="false"></textarea>
+    <div class="actions">
+      <button type="button" id="btnCopy">Copiar</button>
+      <button type="button" class="ghost" id="btnRestorePasted">Restaurar colado</button>
+      <button type="button" class="ghost" id="btnCloseExport">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="editorBox" hidden>
+  <div class="modal-card">
+    <h2>Modo editor</h2>
+    <p class="hint">Digite a senha para importar páginas e mexer nos objetivos. Sem ela, o site mostra só a estante para leitura.</p>
+    <div class="field"><label for="editorPass">Senha</label><input type="password" id="editorPass" autocomplete="off" /></div>
+    <div class="msg" id="editorMsg"></div>
+    <div class="actions">
+      <button type="button" id="btnEditorOk">Entrar</button>
+      <button type="button" class="ghost" id="btnEditorCancel">Cancelar</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<input type="file" id="pageFile" accept="image/*" hidden />
+<input type="file" id="addFiles" accept="image/*" multiple hidden />
+
+<script>
+(function () {
+  const DEFAULT_CHAPTER_PAGES = [
+    43, 32, 32, 32,
+    33, 33, 33, 32, 32,
+    33, 33, 33, 33, 32,
+    33, 33, 33, 33, 32,
+    33, 33, 33, 33, 32,
+    33, 33, 33, 33, 32,
+    33, 33, 33, 33, 32,
+    33, 33, 33, 33, 32,
+    33, 33, 33, 33, 32,
+    33, 33, 33, 33, 32,
+    32, 32, 31, 31, 31, 31, 31, 32
+  ];
+  // último capítulo de cada volume: 1–6, 7–12, 13–17, 18–22, 23–27, 28–32, 33–37, 38–42, 43–47, 48–52, 53–57
+  const DEFAULT_VOL_ENDS = [6, 12, 17, 22, 27, 32, 37, 42, 47, 52, 57];
+  const TOTAL = 57;
+  const KEY = "akuNoHanaTrackerV4";
+  const OLD_KEY = "akuNoHanaTrackerV3";
+  const DIMKEY = "akuNoHanaDims";
+  const TIPS = [
+    "Importe cada página assim que terminar. O assistente só enxerga o que foi importado.",
+    "Blocos de 25 minutos com duas páginas por bloco mantêm o ritmo sem desgaste.",
+    "Feche um capítulo por vez: ver um capítulo fechado motiva mais que uma meta abstrata.",
+    "Revise na Estante no fim do dia. Ver o que saiu ajuda a pegar erros cedo.",
+    "Quando tiver a pasta de um capítulo fechado, importe de uma vez para não perder a contagem."
+  ];
+  const MONTHS = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+
+  const $ = id => document.getElementById(id);
+  function on(id, evt, fn) { const el = $(id); if (el) el.addEventListener(evt, fn); else console.warn("elemento ausente: " + id); }
+  const pad = n => String(n).padStart(2, "0");
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  function setText(id, t) { const el = $(id); if (el) el.textContent = t; }
+  function setVal(id, v) { const el = $(id); if (el && document.activeElement !== el && el.value !== String(v)) el.value = v; }
+
+  function toISO(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+  function todayISO() { return toISO(new Date()); }
+  function parseISO(s) { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); }
+  function addDays(iso, n) { const d = parseISO(iso); d.setDate(d.getDate() + n); return toISO(d); }
+  function shortBR(iso) { const [y, m, d] = iso.split("-"); return `${d}/${m}`; }
+  function fmtBRDate(d) { return d.toLocaleDateString("pt-BR"); }
+  function periodo(a) { return a.start === a.end ? shortBR(a.start) : `${shortBR(a.start)} até ${shortBR(a.end)}`; }
+  function clampCap(v) { return Math.min(TOTAL, Math.max(1, Math.floor(Number(v)) || 1)); }
+  function fmt(n) {
+    if (!isFinite(n)) return "0";
+    return Number.isInteger(n) ? n.toLocaleString("pt-BR") : n.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+  }
+  function signedFmt(n) { if (n > 0) return "+" + fmt(n); if (n < 0) return "−" + fmt(-n); return "0"; }
+  function formatarHoras(totalMin) {
+    if (!isFinite(totalMin) || totalMin <= 0) return "0min";
+    const mins = Math.round(totalMin);
+    const h = Math.floor(mins / 60), m = mins % 60;
+    if (h === 0) return `${m}min`;
+    return `${h}h ${pad(m)}min`;
+  }
+  function dayOfYear() { const d = new Date(); const s = new Date(d.getFullYear(), 0, 0); return Math.floor((d - s) / 86400000); }
+
+  // ---------- volumes ----------
+  function validVolEnds(a) {
+    return Array.isArray(a) && a.length >= 1 && a[a.length - 1] === TOTAL &&
+      a.every((x, i) => Number.isInteger(x) && x >= 1 && x <= TOTAL && (i === 0 || x > a[i - 1]));
+  }
+  function volCount() { return S.volEnds.length; }
+  function volRange(v) {
+    const start = v === 1 ? 1 : S.volEnds[v - 2] + 1;
+    return { vol: v, start, end: S.volEnds[v - 1] };
+  }
+  function volOfCap(c) {
+    for (let v = 1; v <= volCount(); v++) if (c <= S.volEnds[v - 1]) return v;
+    return volCount();
+  }
+
+  // ---------- estado ----------
+  function defaultState() {
+    return {
+      done: Array(TOTAL).fill(0), chapterPages: [...DEFAULT_CHAPTER_PAGES], volEnds: [...DEFAULT_VOL_ENDS],
+      minutosPorPag: 8, offPeriods: [], goals: [], plans: [], log: {}, rtl: false, readDirV2: true,
+      tomb: { goals: [], plans: [], offPeriods: [] }
+    };
+  }
+  let S = defaultState();
+  const PROJ = { capEnd: null, obraEnd: null };
+  const PG = { vol: 1, target: null };
+  let planKind = "cap";
+
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+
+  function mergeInto(p) {
+    const d = defaultState();
+    const out = { ...d, ...p };
+    if (!Array.isArray(out.chapterPages) || out.chapterPages.length !== TOTAL) out.chapterPages = d.chapterPages;
+    if (!Array.isArray(out.done) || out.done.length !== TOTAL) out.done = d.done;
+    out.done = out.done.map((v, i) => Math.min(out.chapterPages[i], Math.max(0, Number(v) || 0)));
+    if (!validVolEnds(out.volEnds)) out.volEnds = [...DEFAULT_VOL_ENDS];
+    if (!out.log || typeof out.log !== "object") out.log = {};
+    if (!Array.isArray(out.offPeriods)) out.offPeriods = [];
+    if (!Array.isArray(out.plans)) out.plans = [];
+    if (!Array.isArray(out.goals)) out.goals = [];
+    if (!out.tomb || typeof out.tomb !== "object") out.tomb = { goals: [], plans: [], offPeriods: [] };
+    for (const k of ["goals", "plans", "offPeriods"]) if (!Array.isArray(out.tomb[k])) out.tomb[k] = [];
+    out.minutosPorPag = Number(out.minutosPorPag) > 0 ? Number(out.minutosPorPag) : 8;
+    if (!out.readDirV2) { out.rtl = false; out.readDirV2 = true; }
+    return out;
+  }
+
+  function migrateV3(p) {
+    const d = defaultState();
+    const cap = clampCap(p.capAtual || 2);
+    const pages = (Array.isArray(p.chapterPages) && p.chapterPages.length === TOTAL) ? p.chapterPages : [...DEFAULT_CHAPTER_PAGES];
+    const done = Array(TOTAL).fill(0);
+    for (let i = 0; i < cap - 1; i++) done[i] = pages[i];
+    done[cap - 1] = Math.min(pages[cap - 1], Math.max(0, Number(p.pagCapAtual) || 0));
+    return {
+      ...d, done, chapterPages: pages,
+      minutosPorPag: Number(p.minutosPorPag) || 8,
+      offPeriods: Array.isArray(p.offPeriods) ? p.offPeriods : [],
+      plans: Array.isArray(p.plans) ? p.plans : []
+    };
+  }
+
+  function loadState() {
+    const raw = lsGet(KEY);
+    if (raw) {
+      try { S = mergeInto(JSON.parse(raw)); } catch (e) { S = defaultState(); }
+      return;
+    }
+    const old = lsGet(OLD_KEY);
+    if (old) {
+      try { S = mergeInto(migrateV3(JSON.parse(old))); } catch (e) { S = defaultState(); }
+      return;
+    }
+    S = defaultState();
+  }
+
+  let lastSavedTxt = "";
+  function saveState() {
+    const ok = lsSet(KEY, JSON.stringify(S));
+    const t = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    setText("lastSaved", ok ? `Salvo às ${t}` : `Não salvou neste navegador · ${t}`);
+    lastSavedTxt = t;
+    cloudSaveProgress();
+  }
+
+  // ---------- registros (só entram por importação) ----------
+  function totalDone() { return S.done.reduce((a, b) => a + b, 0); }
+  function totalPagesBook() { return S.chapterPages.reduce((a, b) => a + b, 0); }
+  function sumDoneBefore(cap) { let s = 0; for (let i = 0; i < cap - 1; i++) s += S.done[i]; return s; }
+  function curCap() { for (let i = 0; i < TOTAL; i++) if (S.done[i] < S.chapterPages[i]) return i + 1; return TOTAL; }
+  function isOff(iso) { return S.offPeriods.some(p => iso >= p.start && iso <= p.end); }
+  function getOffReasons(iso) { return S.offPeriods.filter(p => iso >= p.start && iso <= p.end).map(p => p.reason || "Dia off"); }
+  function notesOn(iso) { return S.plans.filter(p => iso >= p.start && iso <= p.end); }
+  function pagesOn(iso) { const e = S.log[iso]; return e ? e.n : 0; }
+  function capsOn(iso) { const e = S.log[iso]; return e ? e.caps : {}; }
+
+  function addLog(iso, cap, delta) {
+    const e = S.log[iso] || { n: 0, caps: {} };
+    e.n = Math.max(0, e.n + delta);
+    e.caps[cap] = Math.max(0, (e.caps[cap] || 0) + delta);
+    if (e.caps[cap] === 0) delete e.caps[cap];
+    if (e.n === 0 && Object.keys(e.caps).length === 0) delete S.log[iso];
+    else S.log[iso] = e;
+  }
+  function setDone(idx, value, iso) {
+    const total = S.chapterPages[idx];
+    const nv = Math.max(0, Math.min(total, Math.floor(Number(value)) || 0));
+    const delta = nv - S.done[idx];
+    if (delta === 0) return 0;
+    S.done[idx] = nv;
+    addLog(iso || todayISO(), idx + 1, delta);
+    return delta;
+  }
+  function addWorkingDays(startDate, workDaysNeeded) {
+    if (workDaysNeeded <= 0) return { date: new Date(startDate), offSkipped: 0 };
+    let current = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+    let remaining = workDaysNeeded;
+    let offSkipped = 0;
+    if (!isOff(toISO(current))) remaining -= 1; else offSkipped += 1;
+    let safety = 0;
+    while (remaining > 0 && safety < 3650) {
+      current.setDate(current.getDate() + 1);
+      safety++;
+      if (isOff(toISO(current))) offSkipped++; else remaining--;
+    }
+    return { date: current, offSkipped };
+  }
+
+  // ---------- objetivos do planner ----------
+  // objetivo "cap": terminar o capítulo X até a data final; a meta diária divide o que falta pelos dias úteis do intervalo
+  // objetivo "pags": Y páginas por dia em cada dia do intervalo
+  function goalTitle(g) {
+    if (g.title) return g.title;
+    return g.kind === "cap" ? `Terminar Cap. ${g.cap}` : `${fmt(g.pags)} págs. por dia`;
+  }
+  function goalsOn(iso) { return S.goals.filter(g => iso >= g.start && iso <= g.end); }
+  function hasGoalOn(iso) { return !isOff(iso) && goalsOn(iso).length > 0; }
+  function countWorkDays(a, b) {
+    let n = 0, iso = a;
+    for (let g = 0; iso <= b && g < 800; g++) { if (!isOff(iso)) n++; iso = addDays(iso, 1); }
+    return n;
+  }
+  function capNeeded(g) {
+    const total = S.chapterPages[g.cap - 1];
+    let before = 0;
+    for (const [k, e] of Object.entries(S.log)) if (k < g.start) before += (e.caps && e.caps[g.cap]) || 0;
+    return Math.max(0, total - before);
+  }
+  function goalTarget(g) {
+    if (g.kind === "pags") return g.pags;
+    return Math.ceil(capNeeded(g) / Math.max(1, countWorkDays(g.start, g.end)));
+  }
+  // metas por objetivo, dia a dia (cache zerado a cada atualização)
+  let SCHED = new WeakMap();
+  // cada dia útil pede o que ainda falta do capítulo dividido pelos dias úteis restantes;
+  // páginas desse capítulo já feitas dentro da janela abatem o que resta, e a meta nunca passa do que falta
+  function goalSchedule(g) {
+    if (SCHED.has(g)) return SCHED.get(g);
+    const out = {};
+    if (g.kind === "pags") {
+      for (let iso = g.start, n = 0; iso <= g.end && n < 800; iso = addDays(iso, 1), n++) {
+        if (!isOff(iso)) out[iso] = g.pags;
+      }
+    } else {
+      const R = capNeeded(g);
+      const nWork = countWorkDays(g.start, g.end);
+      let planned = 0, doneInside = 0, k = 0;
+      for (let iso = g.start, n = 0; iso <= g.end && n < 800; iso = addDays(iso, 1), n++) {
+        if (!isOff(iso)) {
+          const left = R - planned;
+          const t = Math.max(0, Math.min(Math.ceil(left / (nWork - k)), left, R - doneInside));
+          out[iso] = t;
+          planned += t;
+          k++;
+        }
+        doneInside += (capsOn(iso)[g.cap] || 0);
+      }
+    }
+    SCHED.set(g, out);
+    return out;
+  }
+  function targetOn(iso) {
+    if (isOff(iso)) return 0;
+    return goalsOn(iso).reduce((s, g) => s + (goalSchedule(g)[iso] || 0), 0);
+  }
+  // saldo do dia: tudo o que foi importado no dia (de qualquer capítulo) menos a meta do dia
+  function diffOn(iso) {
+    const st = saldoStart();
+    if (!st || iso < st) return null;
+    return pagesOn(iso) - targetOn(iso);
+  }
+  function saldoStart() {
+    if (!S.goals.length) return null;
+    return S.goals.reduce((m, g) => (m === null || g.start < m ? g.start : m), null);
+  }
+  function saldoAte(limit) {
+    const start = saldoStart();
+    if (!start) return 0;
+    let total = 0, iso = start;
+    for (let g = 0; iso <= limit && g < 800; g++) {
+      const d = diffOn(iso);
+      if (d !== null) total += d;
+      iso = addDays(iso, 1);
+    }
+    return total;
+  }
+  function saldoAcumulado() { return saldoAte(todayISO()); }
+  // quanto falta para todos os objetivos: o atraso de hoje para trás, mais o previsto dali para frente, menos o crédito
+  function faltaTotal() {
+    const t = todayISO();
+    let last = null;
+    S.goals.forEach(g => { if (last === null || g.end > last) last = g.end; });
+    let fut = 0;
+    if (last !== null && last > t) {
+      for (let iso = addDays(t, 1), n = 0; iso <= last && n < 800; iso = addDays(iso, 1), n++) fut += targetOn(iso);
+    }
+    const sal = saldoAcumulado();
+    return { total: fut - sal, fut, atrasadas: Math.max(0, -sal), credito: Math.max(0, sal) };
+  }
+  function streakDays() {
+    const start = saldoStart();
+    if (!start) return 0;
+    let iso = todayISO();
+    if (hasGoalOn(iso) && pagesOn(iso) < targetOn(iso)) iso = addDays(iso, -1);
+    let n = 0;
+    for (let g = 0; g < 400 && iso >= start; g++) {
+      if (!hasGoalOn(iso)) { iso = addDays(iso, -1); continue; }
+      if (targetOn(iso) > 0 && pagesOn(iso) >= targetOn(iso)) { n++; iso = addDays(iso, -1); }
+      else break;
+    }
+    return n;
+  }
+  function ritmoPorDia() {
+    let n = 0, sum = 0, iso = addDays(todayISO(), -13);
+    for (let i = 0; i < 14; i++) {
+      if (!isOff(iso)) { n++; sum += pagesOn(iso); }
+      iso = addDays(iso, 1);
+    }
+    if (n === 0 || sum === 0) return null;
+    return Math.max(1, sum / n);
+  }
+  function nextGoal(maxDays) {
+    const t = todayISO();
+    for (let i = 1; i <= maxDays; i++) {
+      const iso = addDays(t, i);
+      const gs = S.goals.filter(g => g.start === iso);
+      if (gs.length && !isOff(iso)) return { days: i, title: goalTitle(gs[0]) };
+    }
+    return null;
+  }
+
+  // ---------- assistente ----------
+  function buildAdvice() {
+    const t = todayISO();
+    const hour = new Date().getHours();
+    const list = [];
+    if (isOff(t)) list.push(["ok", "Hoje é dia off. Descanse: nada de meta cobrada."]);
+    const gs = goalsOn(t);
+    const tg = targetOn(t), hoje = pagesOn(t);
+    if (!isOff(t)) {
+      if (gs.length === 0) list.push(["tip", "Nenhum objetivo para hoje. Cadastre um capítulo ou um número de páginas no Planner."]);
+      else if (hoje === 0) {
+        list.push(hour >= 18
+          ? ["alert", `Já são ${hour}h e nada importado hoje. Objetivo de hoje: ${fmt(tg)} págs.`]
+          : ["tip", `Objetivo de hoje: ${fmt(tg)} págs. Importe cada página assim que terminar.`]);
+      } else if (hoje < tg) {
+        list.push(["tip", `Faltam ${fmt(tg - hoje)} págs. para o objetivo de hoje, cerca de ${formatarHoras((tg - hoje) * S.minutosPorPag)}.`]);
+        if (hour >= 18) list.push(["alert", "O dia está acabando. Ainda dá para fechar o objetivo."]);
+      } else {
+        list.push(["ok", `Objetivo de hoje batido${hoje > tg ? ` com +${fmt(hoje - tg)} extra (vira crédito)` : ""}.`]);
+      }
+    }
+    gs.filter(g => g.kind === "cap").forEach(g => {
+      const rest = Math.max(0, S.chapterPages[g.cap - 1] - S.done[g.cap - 1]);
+      if (rest > 0) list.push(["tip", `Cap. ${g.cap}: faltam ${fmt(rest)} págs. até ${shortBR(g.end)}.`]);
+      else list.push(["ok", `Cap. ${g.cap} já está completo.`]);
+    });
+    const total = saldoAcumulado();
+    if (total < 0) list.push(["alert", `Você está ${fmt(-total)} págs. atrás dos objetivos. Esse atraso soma na meta de hoje até zerar.`]);
+    else if (total > 0) list.push(["ok", `Saldo positivo de ${fmt(total)} págs. Use-o para folgas sem culpa.`]);
+    const st = streakDays();
+    if (st >= 3) list.push(["ok", `Sequência de ${st} dias batendo o objetivo. Continue assim.`]);
+    const nx = nextGoal(3);
+    if (nx) list.push(["tip", `Próximo objetivo em ${nx.days} dia(s): ${nx.title}.`]);
+    list.push(["tip", TIPS[dayOfYear() % TIPS.length]]);
+    return list.slice(0, 6);
+  }
+
+  function renderAssistant() {
+    const t = todayISO();
+    setText("asstDate", new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" }));
+    const hoje = pagesOn(t);
+    setText("kpiHoje", fmt(hoje));
+    setText("kpiHojeSub", `págs. importadas · ≈ ${formatarHoras(hoje * S.minutosPorPag)}`);
+    const off = isOff(t), has = hasGoalOn(t);
+    const tgHoje = targetOn(t);
+    const atrasoOntem = Math.max(0, -saldoAte(addDays(t, -1)));
+    setText("kpiMeta", off ? "Off" : has ? fmt(tgHoje + atrasoOntem) : "—");
+    setText("kpiMetaSub", off ? "dia off" : has
+      ? (atrasoOntem ? `${fmt(tgHoje)} de hoje + ${fmt(atrasoOntem)} atrasadas` : "págs. pelo Planner")
+      : "sem objetivo");
+    const d = has ? diffOn(t) : null;
+    const kd = $("kpiSaldoDia");
+    if (d === null) { setText("kpiSaldoDia", "—"); setText("kpiSaldoDiaSub", off ? "dia off" : "sem objetivo hoje"); kd.className = "value"; }
+    else {
+      setText("kpiSaldoDia", d === 0 ? "0" : signedFmt(d));
+      setText("kpiSaldoDiaSub", d > 0 ? "crédito de hoje" : d < 0 ? `faltam ${fmt(-d)} para zerar` : "objetivo batido");
+      kd.className = "value " + (d > 0 ? "credit-txt" : d < 0 ? "debt-txt" : "");
+    }
+    const total = saldoAcumulado();
+    setText("kpiSaldoTotal", signedFmt(total) + " págs.");
+    setText("kpiSaldoTotalSub", total > 0 ? "crédito acumulado" : total < 0 ? "dívida acumulada" : "zerado, em dia");
+    $("kpiSaldoTotal").className = "value " + (total > 0 ? "credit-txt" : total < 0 ? "debt-txt" : "");
+    const fal = faltaTotal();
+    setText("kpiFalta", fal.total > 0 ? `${fmt(fal.total)} págs.` : "0");
+    $("kpiFalta").className = "value " + (fal.total > 0 ? "debt-txt" : "");
+    setText("kpiFaltaSub", fal.total > 0
+      ? `${fmt(fal.atrasadas)} atrasadas · ${fmt(fal.fut)} previstas pra frente` + (fal.credito ? ` · crédito de ${fmt(fal.credito)} abate` : "")
+      : (fal.total < 0 ? `em dia · +${fmt(-fal.total)} de crédito` : "em dia"));
+    const chips = [];
+    gs2chips(t, chips);
+    Object.entries(capsOn(t)).sort((a, b) => Number(a[0]) - Number(b[0])).forEach(([c, n]) => chips.push(`<span class="chip">Cap. ${c} · +${fmt(n)} págs.</span>`));
+    $("chipsToday").innerHTML = chips.length ? chips.join("") : `<span class="chip muted">Nenhuma página importada hoje.</span>`;
+    $("adviceList").innerHTML = buildAdvice().map(([tone, txt]) => `<li class="adv ${tone}"><span class="adv-dot"></span><span>${esc(txt)}</span></li>`).join("");
+    setText("asstStatus", lastSavedTxt ? `Salvo ${lastSavedTxt}` : "");
+  }
+  function gs2chips(t, out) {
+    goalsOn(t).forEach(g => {
+      const tg = goalTarget(g);
+      const txt = g.kind === "cap" ? `${goalTitle(g)} · ${fmt(tg)} págs./dia útil` : `${goalTitle(g)}`;
+      out.push(`<span class="chip">${esc(txt)}</span>`);
+    });
+  }
+
+  // ---------- painel ----------
+  function renderOnde() {
+    const cap = curCap(), idx = cap - 1;
+    const totalCap = S.chapterPages[idx], doneCap = S.done[idx];
+    setText("capAtualTxt", `Cap. ${cap}`);
+    setText("capPagsTxt", `${doneCap}/${totalCap} págs. importadas`);
+    setText("capAntesTxt", `${sumDoneBefore(cap)} págs. já importadas em capítulos anteriores.`);
+    const vol = volRange(volOfCap(cap));
+    setText("lblVolBadge", `Volume ${vol.vol} · caps ${vol.start}–${vol.end}`);
+  }
+  function renderChapterTable() {
+    const wrap = $("chapTableWrap");
+    wrap.innerHTML = "";
+    S.chapterPages.forEach((pags, idx) => {
+      const div = document.createElement("div");
+      div.className = "chap-item";
+      div.innerHTML = `<span>Cap. ${idx + 1}</span><input type="number" min="1" value="${pags}" />`;
+      div.querySelector("input").addEventListener("change", e => {
+        const v = Math.max(1, Math.floor(Number(e.target.value)) || 1);
+        S.chapterPages[idx] = v;
+        S.done[idx] = Math.min(S.done[idx], v);
+        renderChapterTable();
+        updateAll();
+      });
+      wrap.appendChild(div);
+    });
+  }
+  function renderLists() {
+    const offList = $("offList");
+    if (S.offPeriods.length === 0) offList.innerHTML = `<p class="empty">Nenhum dia off cadastrado.</p>`;
+    else {
+      offList.innerHTML = S.offPeriods.map(item => `<div class="list-row"><div class="list-row-info"><span class="list-row-title">${esc(item.reason || "Sem trabalhar")}</span><span class="list-row-meta">${periodo(item)}</span></div><button type="button" class="danger" data-del="${item.id}" data-kind="off">Remover</button></div>`).join("");
+    }
+    const planList = $("planList");
+    const items = [
+      ...S.goals.map(g => ({ kind: "goal", g, start: g.start })),
+      ...S.plans.map(p => ({ kind: "note", p, start: p.start }))
+    ].sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
+    if (items.length === 0) planList.innerHTML = `<p class="empty">Nenhum objetivo cadastrado ainda.</p>`;
+    else {
+      planList.innerHTML = items.map(it => {
+        if (it.kind === "note") {
+          return `<div class="list-row"><div class="list-row-info"><span class="list-row-title kind-note">${esc(it.p.title)}</span><span class="list-row-meta">${periodo(it.p)} · anotação</span></div><button type="button" class="danger" data-del="${it.p.id}" data-kind="note">Remover</button></div>`;
+        }
+        const g = it.g;
+        const tg = goalTarget(g);
+        const det = g.kind === "cap"
+          ? `${fmt(tg)} págs./dia útil · ${S.done[g.cap - 1]}/${S.chapterPages[g.cap - 1]} do cap.`
+          : `${fmt(g.pags)} págs. por dia`;
+        return `<div class="list-row"><div class="list-row-info"><span class="list-row-title">${esc(goalTitle(g))}</span><span class="list-row-meta">${periodo(g)} · ${det}</span></div><button type="button" class="danger" data-del="${g.id}" data-kind="goal">Remover</button></div>`;
+      }).join("");
+    }
+  }
+  function balanceHTML(iso) {
+    const t = todayISO();
+    if (isOff(iso)) return `<div class="bal muted">off</div>`;
+    const has = hasGoalOn(iso);
+    if (iso > t) return has ? `<div class="bal muted">meta ${fmt(targetOn(iso))}</div>` : "";
+    const st = saldoStart();
+    if (!st || iso < st) return "";
+    const tg = targetOn(iso), n = pagesOn(iso);
+    if (!has && n === 0) return "";
+    if (iso === t) return `<div class="bal today-bal">hoje ${fmt(n)}/${fmt(tg)}</div>`;
+    const v = n - tg;
+    if (v > 0) return `<div class="bal credit">+${fmt(v)} crédito</div>`;
+    if (v < 0) return `<div class="bal debt">−${fmt(-v)} dívida</div>`;
+    return `<div class="bal even">meta ✓</div>`;
+  }
+  function renderCalendar() {
+    setText("calMonthTitle", `${MONTHS[viewMonth]} ${viewYear}`);
+    const grid = $("calGrid");
+    grid.innerHTML = "";
+    ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].forEach(w => {
+      const el = document.createElement("div");
+      el.className = "cal-weekday";
+      el.textContent = w;
+      grid.appendChild(el);
+    });
+    const first = new Date(viewYear, viewMonth, 1).getDay();
+    const dim = new Date(viewYear, viewMonth + 1, 0).getDate();
+    const t = todayISO();
+    for (let i = 0; i < first; i++) {
+      const e = document.createElement("div");
+      e.className = "cal-day empty";
+      grid.appendChild(e);
+    }
+    let mes = 0;
+    for (let d = 1; d <= dim; d++) {
+      const iso = `${viewYear}-${pad(viewMonth + 1)}-${pad(d)}`;
+      const cell = document.createElement("div");
+      const reasons = getOffReasons(iso);
+      cell.className = "cal-day"
+        + (iso === t ? " today" : "")
+        + (reasons.length ? " off-day" : "")
+        + (iso === PROJ.obraEnd ? " end-obra" : "");
+      let html = `<div class="cal-num"><span>${d}</span>${iso === t ? '<span class="hoje">HOJE</span>' : ""}</div>`;
+      const n = pagesOn(iso);
+      if (n > 0) html += `<div class="pgs">${fmt(n)} págs.</div>`;
+      html += balanceHTML(iso);
+      if (iso === PROJ.capEnd) html += `<div class="tag milestone-cap">Previsão do capítulo</div>`;
+      if (iso === PROJ.obraEnd) html += `<div class="tag milestone-obra">Fim da obra</div>`;
+      reasons.forEach(r => { html += `<div class="tag off">Off: ${esc(r)}</div>`; });
+      goalsOn(iso).forEach(g => {
+        if (g.kind === "cap") {
+          if (iso === g.start) html += `<div class="tag plan-blood">${esc(goalTitle(g))}</div>`;
+          if (iso === g.end) html += `<div class="tag milestone-cap">Prazo Cap. ${g.cap}</div>`;
+        } else {
+          html += `<div class="tag plan-ink">${fmt(g.pags)} págs.</div>`;
+        }
+      });
+      notesOn(iso).forEach(p => { html += `<div class="tag plan-ink">${esc(p.title)}</div>`; });
+      cell.innerHTML = html;
+      grid.appendChild(cell);
+      if (iso < t) { const v = diffOn(iso); if (v !== null) mes += v; }
+    }
+    setText("calSummary", `Saldo do mês (dias já passados): ${signedFmt(mes)} págs.`);
+  }
+
+  function updateAll() {
+    SCHED = new WeakMap();
+    const cap = curCap(), idx = cap - 1;
+    const totalCap = S.chapterPages[idx], doneCap = S.done[idx];
+    const totalObra = totalPagesBook(), feitas = totalDone();
+
+    setVal("minutosPorPag", S.minutosPorPag);
+    const vol = volRange(volOfCap(cap));
+    let volTotal = 0, volDone = 0;
+    for (let c = vol.start; c <= vol.end; c++) { volTotal += S.chapterPages[c - 1]; volDone += S.done[c - 1]; }
+
+    const pct = (a, b) => b > 0 ? Math.min(100, (a / b) * 100) : 0;
+    const pctCap = pct(doneCap, totalCap), pctVol = pct(volDone, volTotal), pctObra = pct(feitas, totalObra);
+    const capsDone = S.done.filter((v, i) => v >= S.chapterPages[i]).length;
+    const pctCaps = pct(capsDone, TOTAL);
+    setText("lblCapNum", cap);
+    setText("lblCapPags", `${doneCap}/${totalCap}`);
+    setText("pctCap", pctCap.toFixed(1) + "%");
+    $("barCap").style.width = pctCap + "%";
+    setText("lblVolNum", vol.vol);
+    setText("lblVolPags", `${volDone}/${volTotal}`);
+    setText("pctVol", pctVol.toFixed(1) + "%");
+    $("barVol").style.width = pctVol + "%";
+    setText("lblTotalPags", fmt(feitas));
+    setText("lblObraMax", fmt(totalObra));
+    setText("pctObra", pctObra.toFixed(2) + "%");
+    $("barObra").style.width = pctObra + "%";
+    setText("lblCapsFeitos", capsDone);
+    setText("pctCaps", pctCaps.toFixed(1) + "%");
+    $("barCaps").style.width = pctCaps + "%";
+
+    // previsão com o ritmo real (páginas importadas por dia útil, últimas 2 semanas)
+    const rit = ritmoPorDia();
+    const ritmo = rit || 10;
+    setText("ritmoTxt", rit ? `${fmt(Math.round(rit * 10) / 10)} págs./dia útil (últimas 2 semanas)` : "estimativa de 10 págs./dia útil (sem importações recentes)");
+    const restCapPags = Math.max(0, totalCap - doneCap);
+    const restObra = Math.max(0, totalObra - feitas);
+    const workCap = Math.ceil(restCapPags / ritmo), workObra = Math.ceil(restObra / ritmo);
+    const now = new Date();
+    const simCap = addWorkingDays(now, workCap);
+    const simObra = addWorkingDays(now, workObra);
+    PROJ.capEnd = restCapPags === 0 ? null : toISO(simCap.date);
+    PROJ.obraEnd = restObra === 0 ? todayISO() : toISO(simObra.date);
+
+    setText("estCapNum", cap);
+    setText("capRestPags", `${restCapPags} págs.`);
+    setText("capRestCapsPct", `de ${totalCap} páginas (${totalCap ? Math.round((restCapPags / totalCap) * 100) : 0}%)`);
+    setText("capHoras", formatarHoras(restCapPags * S.minutosPorPag));
+    setText("capDias", workCap === 0 ? "Concluído" : `${workCap} dia${workCap > 1 ? "s" : ""} útil${workCap > 1 ? "eis" : ""}`);
+    setText("capData", restCapPags === 0 ? "Hoje" : `previsto: ${fmtBRDate(simCap.date)}`);
+    const totalMinObra = restObra * S.minutosPorPag;
+    setText("obraRestPags", `${fmt(restObra)} págs.`);
+    setText("obraRestCaps", `${(restObra / Math.max(1, totalObra) * TOTAL).toFixed(1).replace(".", ",")} capítulos restantes`);
+    setText("obraHoras", formatarHoras(totalMinObra));
+    setText("obraHorasSub", `~${(totalMinObra / 60 / 24).toFixed(1).replace(".", ",")} dias inteiros de tela`);
+    setText("obraData", restObra === 0 ? "Hoje" : fmtBRDate(simObra.date));
+    setText("obraDiasDetalhe", `${workObra} dia${workObra !== 1 ? "s" : ""} útil${workObra !== 1 ? "eis" : ""}` + (simObra.offSkipped ? ` (+${simObra.offSkipped} off pulados)` : ""));
+    let offsAhead = 0;
+    { let iso = todayISO(); for (let g = 0; g < 400; g++) { if (isOff(iso)) offsAhead++; iso = addDays(iso, 1); } }
+    setVal("diasOffCount", `${offsAhead} dia${offsAhead !== 1 ? "s" : ""} off cadastrado${offsAhead !== 1 ? "s" : ""}`);
+
+    renderOnde();
+    renderLists();
+    renderCalendar();
+    renderAssistant();
+    if (!$("viewShelf").hidden) { if (RD.vol === null) renderShelf(); else refreshReader(); }
+    saveState();
+  }
+
+  // ---------- importador / feedback ----------
+  function setMsg(id, text, tone) { const el = $(id); el.textContent = text; el.className = "msg" + (tone ? " " + tone : ""); }
+  let toastTimer = null;
+  function toast(msg, tone) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.className = "toast show " + (tone || "");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+  }
+  let impMode = "pags";
+  let pendingFolder = null;
+  let pendingFiles = null;
+  function setImpMode(m) {
+    impMode = m;
+    $("impModePags").classList.toggle("active", m === "pags");
+    $("impModeFolder").classList.toggle("active", m === "folder");
+    $("impPanelPags").hidden = m !== "pags";
+    $("impPanelFolder").hidden = m !== "folder";
+  }
+  function setPlanKind(k) {
+    planKind = k;
+    $("kindCap").classList.toggle("active", k === "cap");
+    $("kindPags").classList.toggle("active", k === "pags");
+    $("fieldPlanCap").hidden = k !== "cap";
+    $("fieldPlanPags").hidden = k !== "pags";
+    setText("lblPlanStart", k === "cap" ? "Começar em" : "De");
+    setText("lblPlanEnd", k === "cap" ? "Terminar até" : "Até");
+    setText("planHint", k === "cap"
+      ? "Ex.: Terminar Cap. 7 até 12/06. O app divide as páginas que faltam pelos dias úteis até essa data."
+      : "Ex.: 10 páginas por dia de 08/06 a 12/06. Cada dia do intervalo vira uma meta.");
+  }
+
+  // ---------- IndexedDB (imagens, neste navegador) ----------
+  let dbPromise = null;
+  function openDB() {
+    if (!dbPromise) {
+      dbPromise = new Promise((res, rej) => {
+        const r = indexedDB.open("akuNoHanaPaginas", 1);
+        r.onupgradeneeded = () => r.result.createObjectStore("pages");
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      });
+    }
+    return dbPromise;
+  }
+  async function idbPut(key, blob) {
+    const db = await openDB();
+    return new Promise((res, rej) => {
+      const tx = db.transaction("pages", "readwrite");
+      tx.objectStore("pages").put(blob, key);
+      tx.oncomplete = () => res();
+      tx.onerror = () => rej(tx.error);
+    });
+  }
+  async function idbGet(key) {
+    const db = await openDB();
+    return new Promise((res, rej) => {
+      const tx = db.transaction("pages", "readonly");
+      const q = tx.objectStore("pages").get(key);
+      q.onsuccess = () => res(q.result || null);
+      q.onerror = () => rej(q.error);
+    });
+  }
+  async function idbClearChapter(cap) {
+    const db = await openDB();
+    return new Promise((res, rej) => {
+      const tx = db.transaction("pages", "readwrite");
+      const req = tx.objectStore("pages").openCursor(IDBKeyRange.bound(`${cap}-`, `${cap}-￿`));
+      req.onsuccess = () => { const c = req.result; if (c) { c.delete(); c.continue(); } };
+      tx.oncomplete = () => res();
+      tx.onerror = () => rej(tx.error);
+    });
+  }
+  async function idbLoadChapter(cap, total) {
+    const out = [];
+    for (let p = 1; p <= total; p++) out.push(await idbGet(`${cap}-${p}`));
+    return out;
+  }
+  async function idbSaveChapter(cap, arr) {
+    await idbClearChapter(cap);
+    for (let i = 0; i < arr.length; i++) if (arr[i]) await idbPut(`${cap}-${i + 1}`, arr[i]);
+  }
+
+  // números das páginas que têm imagem salva neste capítulo
+  async function localPageNums(cap) {
+    const db = await openDB();
+    return new Promise((res, rej) => {
+      const tx = db.transaction("pages", "readonly");
+      const req = tx.objectStore("pages").getAllKeys(IDBKeyRange.bound(`${cap}-`, `${cap}-￿`));
+      req.onsuccess = () => res(req.result.map(k => Number(String(k).split("-")[1])).filter(n => n > 0).sort((a, b) => a - b));
+      req.onerror = () => rej(req.error);
+    });
+  }
+  // páginas do capítulo: as deste aparelho e as que estão na nuvem (outros aparelhos)
+  async function presentPages(cap) {
+    const local = await localPageNums(cap);
+    const cloud = Object.keys(CLOUD.pages[cap] || {}).map(Number);
+    return [...new Set([...local, ...cloud])].sort((a, b) => a - b);
+  }
+
+  // ---------- cache de imagens e de largura ----------
+  const urlCache = new Map();
+  function getPageURL(key) {
+    if (urlCache.has(key)) return Promise.resolve(urlCache.get(key));
+    return idbGet(key)
+      .then(blob => {
+        let url = blob ? URL.createObjectURL(blob) : null;
+        if (!url) {
+          const [c, p] = String(key).split("-").map(Number);
+          const id = (CLOUD.pages[c] || {})[p];
+          if (id) url = "/_blob/" + id;
+        }
+        urlCache.set(key, url);
+        return url;
+      })
+      .catch(() => null);
+  }
+  function dimMap() { try { return JSON.parse(lsGet(DIMKEY) || "{}") || {}; } catch (e) { return {}; } }
+  function dimClearCap(cap) {
+    try {
+      const m = dimMap(), pre = `${cap}-`;
+      let ch = false;
+      Object.keys(m).forEach(k => { if (k.startsWith(pre)) { delete m[k]; ch = true; } });
+      if (ch) lsSet(DIMKEY, JSON.stringify(m));
+    } catch (e) {}
+  }
+
+  // ---------- ESTANTE ----------
+  function renderShelf() {
+    const grid = $("shelfGrid");
+    let html = "";
+    for (let v = 1; v <= volCount(); v++) {
+      const r = volRange(v);
+      let vDone = 0, vTotal = 0;
+      for (let c = r.start; c <= r.end; c++) { vDone += S.done[c - 1]; vTotal += S.chapterPages[c - 1]; }
+      const pctTxt = vTotal ? Math.round((vDone / vTotal) * 100) : 0;
+      html += `<div class="vol-card">
+        <div class="vol-cover" data-vol="${v}" data-key="${r.start}-1">
+          <div class="vol-ph">${coverSVG(v)}<span>Vol. ${v}</span></div>
+          <div class="vol-label">Caps ${r.start}–${r.end}</div>
+        </div>
+        <div class="vol-meta"><strong>Volume ${v}</strong><span>${vDone}/${vTotal} págs. importadas</span><span>${pctTxt}% concluído</span></div>
+        <div class="actions">
+          <button type="button" class="small" data-act="ler" data-vol="${v}">Ler</button>
+          <button type="button" class="ghost small" data-act="pages" data-vol="${v}">Páginas</button>
+        </div>
+      </div>`;
+    }
+    grid.innerHTML = html;
+    grid.querySelectorAll(".vol-cover").forEach(el => {
+      const key = el.dataset.key;
+      getPageURL(key).then(url => {
+        if (url && el.dataset.key === key) {
+          const ph = el.querySelector(".vol-ph");
+          if (ph) ph.remove();
+          el.insertAdjacentHTML("afterbegin", `<img src="${url}" alt="Capa do volume">`);
+        }
+      });
+    });
+  }
+
+  function renderVolEdit() {
+    const box = $("volEdit");
+    box.innerHTML = "";
+    for (let i = 0; i < volCount(); i++) {
+      const div = document.createElement("div");
+      div.className = "field";
+      div.innerHTML = `<label>Volume ${i + 1} · último cap.</label><input type="number" min="1" max="57" value="${S.volEnds[i]}" data-vol-end="${i}" />`;
+      box.appendChild(div);
+    }
+  }
+
+  // ---------- LEITOR ----------
+  const RD = { vol: null, open: false, spread: 0, busy: false, spreads: [], coverTimer: null, layoutId: 0 };
+
+  // imagem em paisagem = página dupla, ocupa o livro inteiro
+  async function buildLayout() {
+    const id = ++RD.layoutId;
+    const spreads = [];
+    if (RD.vol === null) { RD.spreads = spreads; return; }
+    const r = volRange(RD.vol);
+    const pages = [];
+    for (let c = r.start; c <= r.end; c++) {
+      const nums = await presentPages(c);
+      for (const p of nums) pages.push({ cap: c, pg: p, key: `${c}-${p}`, tot: S.chapterPages[c - 1], idx: pages.length + 1, wide: false });
+    }
+    const m = dimMap();
+    let changed = false;
+    for (const pg of pages) {
+      if (typeof m[pg.key] !== "boolean") {
+        m[pg.key] = false;
+        changed = true;
+        try {
+          const blob = await idbGet(pg.key);
+          if (blob) { const bmp = await createImageBitmap(blob); m[pg.key] = bmp.width > bmp.height; bmp.close(); }
+        } catch (e) {}
+      }
+      pg.wide = m[pg.key] === true;
+    }
+    if (changed) { try { lsSet(DIMKEY, JSON.stringify(m)); } catch (e) {} }
+    if (id !== RD.layoutId) return;
+    let cur = [];
+    const pushPair = arr => spreads.push({ a: arr[0], b: arr[1] || null, wide: false });
+    for (const pg of pages) {
+      if (pg.wide) {
+        if (cur.length) { pushPair(cur); cur = []; }
+        spreads.push({ a: pg, b: null, wide: true });
+      } else {
+        cur.push(pg);
+        if (cur.length === 2) { pushPair(cur); cur = []; }
+      }
+    }
+    if (cur.length) pushPair(cur);
+    RD.spreads = spreads;
+  }
+  // lado esquerdo e direito de uma folha, conforme a direção de leitura
+  function sides(sp) {
+    if (!sp) return { L: null, R: null, wide: false };
+    if (sp.wide) return { L: null, R: sp.a, wide: true };
+    return S.rtl ? { L: sp.b, R: sp.a, wide: false } : { L: sp.a, R: sp.b, wide: false };
+  }
+  function maxSpread() { return Math.max(0, RD.spreads.length - 1); }
+  async function refreshReader() {
+    if (RD.vol === null) return;
+    await buildLayout();
+    if (RD.spread > maxSpread()) RD.spread = maxSpread();
+    renderReader();
+  }
+
+  function fillPage(el, pg) {
+    el.dataset.key = pg ? pg.key : "";
+    if (!pg) { el.classList.add("is-blank"); el.innerHTML = ""; return; }
+    el.classList.remove("is-blank");
+    el.innerHTML = `<div class="ph"><span class="ph-cap">Cap. ${pg.cap}</span><span class="ph-pg">${pg.pg}</span><span class="ph-note">sem imagem salva</span></div><div class="folio">${pg.pg} / ${pg.tot}</div>`;
+    getPageURL(pg.key).then(url => {
+      if (url && el.dataset.key === pg.key) {
+        el.innerHTML = `<img src="${url}" alt="Cap. ${pg.cap}, página ${pg.pg}"><div class="folio">${pg.pg} / ${pg.tot}</div>`;
+      }
+    });
+  }
+
+  function setCoverArt() {
+    const v = RD.vol;
+    if (v === null) return;
+    const r = volRange(v);
+    setText("coverLabel", `Volume ${v} · Caps ${r.start}–${r.end}`);
+    $("coverArt").innerHTML = coverSVG(v) + `<span class="cover-ph">Vol. ${v}</span>`;
+    getPageURL(`${r.start}-1`).then(url => {
+      if (url && RD.vol === v) $("coverArt").innerHTML = `<img src="${url}" alt="Capa do volume ${v}">`;
+    });
+  }
+
+  function renderReader() {
+    if (RD.vol === null) return;
+    const n = RD.spreads.length;
+    const total = RD.spreads.reduce((s, sp) => s + (sp.a ? 1 : 0) + (sp.b ? 1 : 0), 0);
+    $("readerEmpty").hidden = n > 0;
+    $("stage").hidden = n === 0;
+    const sp = RD.spreads[RD.spread] || null;
+    const sd = sides(sp);
+    $("book").classList.toggle("wide", !!sd.wide);
+    fillPage($("pL"), sd.L);
+    fillPage($("pR"), sd.R);
+    let info = "";
+    if (sp) {
+      const from = sp.a.idx, to = sp.b ? sp.b.idx : sp.a.idx;
+      info = RD.open
+        ? `Páginas ${from}${to > from ? "–" + to : ""} de ${total} · Cap. ${sp.a.cap}`
+        : `Capa · ${total} páginas importadas neste volume`;
+    }
+    setText("pgIndicator", info);
+    setText("bookTitle", `Volume ${RD.vol}`);
+    setText("readerInfo", total ? `${total} páginas importadas neste volume` : "");
+    setText("btnDir", S.rtl ? "Leitura: direita → esquerda" : "Leitura: esquerda → direita");
+    $("btnNextPg").disabled = n === 0 || (RD.open && RD.spread >= maxSpread());
+    $("btnPrevPg").disabled = n === 0;
+    setText("btnCoverToggle", RD.open ? "Fechar livro" : "Abrir livro");
+    const r = volRange(RD.vol);
+    const opts = [];
+    for (let c = r.start; c <= r.end; c++) if (S.done[c - 1] > 0) opts.push(`<option value="${c}">Cap. ${c} · ${S.done[c - 1]}/${S.chapterPages[c - 1]}</option>`);
+    $("readerChap").innerHTML = opts.length ? opts.join("") : `<option>Sem capítulos importados</option>`;
+    if (sp) $("readerChap").value = String(sp.a.cap);
+  }
+
+  function turnLeaf(dir, frontPg, backPg, done) {
+    RD.busy = true;
+    const leaf = $("leaf");
+    fillPage($("leafFront"), frontPg);
+    fillPage($("leafBack"), backPg);
+    leaf.className = "leaf " + (dir > 0 ? "from-right" : "from-left");
+    leaf.style.display = "block";
+    void leaf.offsetWidth;
+    leaf.classList.add("turning");
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      done();
+      leaf.style.display = "none";
+      leaf.className = "leaf";
+      RD.busy = false;
+    };
+    leaf.addEventListener("transitionend", finish, { once: true });
+    setTimeout(finish, 950);
+  }
+  // mostra a página ou a dupla nova por baixo (sem as imagens antigas)
+  function paintSpread(sp) {
+    const sd = sides(sp);
+    $("book").classList.toggle("wide", !!sd.wide);
+    fillPage($("pL"), sd.L);
+    fillPage($("pR"), sd.R);
+  }
+  // cena antiga cortada ao meio: cada metade se abre para o seu lado e revela a dupla nova
+  function cutTurn(fromWide, target, done) {
+    if (reduceMotion()) { paintSpread(RD.spreads[target]); done(); return; }
+    const book = $("book");
+    const scene = document.createElement("div");
+    scene.className = "cut-scene";
+    const pieces = fromWide ? [[$("pR"), 0, 100]] : [[$("pL"), 0, 50], [$("pR"), 50, 50]];
+    const halves = ["l", "r"].map(side => {
+      const h = document.createElement("div");
+      h.className = `cut-half ${side}`;
+      pieces.forEach(([el, left, w]) => {
+        const piece = document.createElement("div");
+        piece.className = "cut-piece";
+        piece.style.left = left + "%";
+        piece.style.width = w + "%";
+        const copy = el.cloneNode(true);
+        copy.removeAttribute("id");
+        piece.appendChild(copy);
+        h.appendChild(piece);
+      });
+      scene.appendChild(h);
+      return h;
+    });
+    const seam = document.createElement("div");
+    seam.className = "cut-seam";
+    scene.appendChild(seam);
+    book.appendChild(scene);
+    paintSpread(RD.spreads[target]);
+    const opts = { duration: 640, easing: "cubic-bezier(.55, 0, .25, 1)", fill: "forwards" };
+    halves[0].animate([
+      { transform: "translateX(0) rotateY(0deg)", opacity: 1 },
+      { transform: "translateX(-38%) rotateY(18deg)", opacity: 0 }
+    ], opts);
+    halves[1].animate([
+      { transform: "translateX(0) rotateY(0deg)", opacity: 1 },
+      { transform: "translateX(38%) rotateY(-18deg)", opacity: 0 }
+    ], opts);
+    seam.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, fill: "forwards" });
+    setTimeout(() => { scene.remove(); done(); }, 660);
+  }
+  function turnTo(target, dir, far) {
+    const cur = sides(RD.spreads[RD.spread]);
+    const nxt = sides(RD.spreads[target]);
+    const finish = () => { RD.spread = target; renderReader(); };
+    if (far || cur.wide || nxt.wide) {
+      RD.busy = true;
+      cutTurn(cur.wide, target, () => { finish(); RD.busy = false; });
+      return;
+    }
+    // a página que fica por baixo da folha já é a próxima: ela aparece quando a folha levanta
+    if (!S.rtl) {
+      // esquerda → direita: avançar vira a folha da esquerda para a direita; voltar faz o caminho inverso
+      if (dir > 0) {
+        fillPage($("pL"), nxt.L);
+        turnLeaf(-1, cur.L, nxt.R, finish);
+      } else {
+        fillPage($("pR"), nxt.R);
+        turnLeaf(1, cur.R, nxt.L, finish);
+      }
+    } else if (dir > 0) {
+      // direita → esquerda: avançar vira a folha da direita para a esquerda
+      fillPage($("pR"), nxt.R);
+      turnLeaf(1, cur.R, nxt.L, finish);
+    } else {
+      fillPage($("pL"), nxt.L);
+      turnLeaf(-1, cur.L, nxt.R, finish);
+    }
+  }
+  function nextPage() {
+    if (!RD.open) { openBook(); return; }
+    if (RD.busy || RD.spreads.length === 0 || RD.spread >= maxSpread()) return;
+    turnTo(RD.spread + 1, 1);
+  }
+  function prevPage() {
+    if (!RD.open || RD.busy) return;
+    if (RD.spread === 0) { closeBook(); return; }
+    turnTo(RD.spread - 1, -1);
+  }
+  function openBook() {
+    if (RD.open || RD.spreads.length === 0) return;
+    RD.open = true;
+    clearTimeout(RD.coverTimer);
+    $("cover").classList.remove("gone");
+    $("book").classList.remove("closed");
+    $("cover").classList.add("open");
+    RD.coverTimer = setTimeout(() => $("cover").classList.add("gone"), 950);
+    renderReader();
+  }
+  function closeBook() {
+    clearTimeout(RD.coverTimer);
+    RD.open = false;
+    const cover = $("cover");
+    cover.classList.remove("gone");
+    void cover.offsetWidth;
+    cover.classList.remove("open");
+    $("book").classList.add("closed");
+    renderReader();
+  }
+  function jumpToCap(c) {
+    const i = RD.spreads.findIndex(sp => sp.a.cap >= c);
+    if (i < 0) return;
+    if (!RD.open) { RD.spread = i; openBook(); return; }
+    if (i === RD.spread) { renderReader(); return; }
+    if (RD.busy) { RD.spread = i; renderReader(); return; }
+    turnTo(i, i > RD.spread ? 1 : -1, Math.abs(i - RD.spread) > 1);
+  }
+  function openVolume(v) {
+    RD.vol = v;
+    RD.spread = 0;
+    RD.open = false;
+    clearTimeout(RD.coverTimer);
+    $("cover").classList.remove("gone", "open");
+    $("book").classList.add("closed");
+    $("shelfSection").hidden = true;
+    $("bookArea").hidden = false;
+    setCoverArt();
+    refreshReader();
+    window.scrollTo(0, 0);
+  }
+  function backToShelf() {
+    const lastVol = RD.vol;
+    RD.vol = null;
+    RD.open = false;
+    RD.spreads = [];
+    clearTimeout(RD.coverTimer);
+    $("cover").classList.remove("gone", "open");
+    $("book").classList.add("closed");
+    $("bookArea").hidden = true;
+    $("shelfSection").hidden = false;
+    renderShelf();
+    if (lastVol !== null) returnVolume(lastVol);
+  }
+
+  // ---------- PÁGINAS (editar) ----------
+  async function renderPages() {
+    const sel = $("pgVol");
+    if (sel.options.length !== volCount()) {
+      sel.innerHTML = "";
+      for (let v = 1; v <= volCount(); v++) sel.add(new Option(`Volume ${v} (caps ${volRange(v).start}–${volRange(v).end})`, String(v)));
+    }
+    if (PG.vol > volCount()) PG.vol = volCount();
+    sel.value = String(PG.vol);
+    const box = $("pgChapters");
+    box.innerHTML = "";
+    const r = volRange(PG.vol);
+    for (let c = r.start; c <= r.end; c++) {
+      const T = S.chapterPages[c - 1], d = S.done[c - 1];
+      const have = new Set(await presentPages(c));
+      const sec = document.createElement("div");
+      sec.className = "pg-chap";
+      sec.innerHTML = `<div class="pg-chap-head"><strong>Cap. ${c} · ${d}/${T} importadas</strong>
+        <div class="actions"><button type="button" class="ghost small" data-act="add" data-cap="${c}">+ Adicionar imagens ao fim</button></div></div>
+        <div class="thumbs"></div>`;
+      const grid = sec.querySelector(".thumbs");
+      for (let p = 1; p <= T; p++) {
+        const t = document.createElement("div");
+        t.className = "thumb" + (have.has(p) ? "" : " todo");
+        t.innerHTML = `<div class="thumb-img" data-key="${c}-${p}"><span>${p}</span></div>
+          <div class="thumb-lbl"><span>pág. ${p}</span><span>${have.has(p) ? "importada" : "pendente"}</span></div>
+          <div class="thumb-act">
+            <button type="button" class="ghost small" data-act="replace" data-cap="${c}" data-pg="${p}">Trocar</button>
+            <button type="button" class="danger" data-act="remove" data-cap="${c}" data-pg="${p}">Remover</button>
+          </div>`;
+        grid.appendChild(t);
+        const el = t.querySelector(".thumb-img");
+        const key = el.dataset.key;
+        getPageURL(key).then(url => {
+          if (url && el.dataset.key === key) el.innerHTML = `<img src="${url}" alt="">`;
+        });
+      }
+      box.appendChild(sec);
+    }
+  }
+
+  async function removePage(c, p) {
+    const idx = c - 1;
+    const T = S.chapterPages[idx];
+    if (T <= 1) { toast("Um capítulo precisa de pelo menos 1 página."); return; }
+    try {
+      const arr = await idbLoadChapter(c, T);
+      arr.splice(p - 1, 1);
+      await idbSaveChapter(c, arr);
+      dimClearCap(c);
+      cloudRemovePage(c, p);
+      S.chapterPages[idx] = T - 1;
+      S.done[idx] = Math.min((await presentPages(c)).length, T - 1);
+      urlCache.clear();
+      renderChapterTable();
+      updateAll();
+      renderPages();
+      toast(`Página ${p} do Cap. ${c} removida`, "ok");
+    } catch (err) {
+      toast("Não consegui remover a página neste navegador.");
+    }
+  }
+
+  // ---------- backup ----------
+  function openExport() { $("exportText").value = JSON.stringify(S); $("exportBox").hidden = false; }
+  function restoreFromText(txt) {
+    try {
+      S = mergeInto(JSON.parse(txt));
+      CLOUD.fresh = true;
+      renderChapterTable();
+      updateAll();
+      toast("Backup restaurado.", "ok");
+    } catch (e) {
+      toast("Esse texto não é um backup válido.");
+    }
+  }
+
+  // ---------- navegação ----------
+  function switchView(id) {
+    document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.view === id));
+    $("viewPanel").hidden = id !== "viewPanel";
+    $("viewShelf").hidden = id !== "viewShelf";
+    $("viewPages").hidden = id !== "viewPages";
+    if (id === "viewShelf") {
+      if (RD.vol === null) { $("shelfSection").hidden = false; $("bookArea").hidden = true; renderShelf(); }
+      else { $("shelfSection").hidden = true; $("bookArea").hidden = false; refreshReader(); }
+    }
+    if (id === "viewPages") renderPages();
+  }
+
+  // ---------- eventos ----------
+  document.querySelectorAll(".tab").forEach(btn => btn.addEventListener("click", () => switchView(btn.dataset.view)));
+
+  on("btnGoImport", "click", () => { const el = $("cardImport"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); });
+  on("minutosPorPag", "input", () => { const v = Number($("minutosPorPag").value); if (v > 0) { S.minutosPorPag = v; updateAll(); } });
+  on("btnResetChaps", "click", () => {
+    S.chapterPages = [...DEFAULT_CHAPTER_PAGES];
+    S.done = S.done.map((v, i) => Math.min(v, S.chapterPages[i]));
+    renderChapterTable();
+    updateAll();
+  });
+
+  // importador
+  on("impModePags", "click", () => setImpMode("pags"));
+  on("impModeFolder", "click", () => setImpMode("folder"));
+  async function refreshImpStart() {
+    const cap = clampCap($("impCap").value);
+    try {
+      const nums = await presentPages(cap);
+      setVal("impStart", nums.length ? nums[nums.length - 1] + 1 : 1);
+    } catch (e) { setVal("impStart", 1); }
+  }
+  on("impCap", "change", () => { setVal("impCap", clampCap($("impCap").value)); refreshImpStart(); });
+  on("impFiles", "change", e => {
+    const files = Array.from(e.target.files || [])
+      .filter(f => /\.(jpe?g|png|webp|gif)$/i.test(f.name))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+    pendingFiles = files.length ? files : null;
+    const start = Math.floor(Number($("impStart").value)) || 1;
+    setText("impFilesInfo", files.length
+      ? `${files.length} imagem(ns) prontas: páginas ${start} a ${start + files.length - 1} do Cap. ${clampCap($("impCap").value)}.`
+      : "Nenhuma imagem válida selecionada.");
+    $("btnImpPags").disabled = !files.length;
+    setMsg("impPagsMsg", "");
+  });
+  on("btnImpPags", "click", async () => {
+    const cap = clampCap($("impCap").value), idx = cap - 1;
+    const iso = $("impDate").value || todayISO();
+    const start = Math.floor(Number($("impStart").value));
+    const files = pendingFiles;
+    if (!(start >= 1)) { setMsg("impPagsMsg", "Informe o número da primeira página.", "warn"); return; }
+    if (!files || !files.length) { setMsg("impPagsMsg", "Escolha as imagens primeiro.", "warn"); return; }
+    try {
+      const antes = new Set(await presentPages(cap));
+      let novas = 0;
+      for (let i = 0; i < files.length; i++) {
+        const p = start + i;
+        if (!antes.has(p)) novas++;
+        await idbPut(`${cap}-${p}`, files[i]);
+        cloudForgetPage(cap, p);
+      }
+      const maxP = start + files.length - 1;
+      if (maxP > S.chapterPages[idx]) S.chapterPages[idx] = maxP;
+      dimClearCap(cap);
+      urlCache.clear();
+      const total = (await presentPages(cap)).length;
+      const d = setDone(idx, total, iso);
+      queueUpload();
+      pendingFiles = null;
+      $("impFiles").value = "";
+      $("btnImpPags").disabled = true;
+      setText("impFilesInfo", "Selecione as imagens na ordem das páginas.");
+      setMsg("impPagsMsg", `${files.length} arquivo(s) no Cap. ${cap}, páginas ${start}–${maxP}. ${novas} nova(s) contada(s) em ${shortBR(iso)}.`, novas > 0 ? "ok" : "warn");
+      toast(`+${novas} página(s) importada(s) no Cap. ${cap}`, novas > 0 ? "ok" : "");
+      renderChapterTable();
+      await refreshImpStart();
+    } catch (err) {
+      setMsg("impPagsMsg", "Não consegui salvar as imagens neste navegador.", "warn");
+    }
+    updateAll();
+  });
+  on("btnPickFolder", "click", () => $("folderInput").click());
+  on("folderInput", "change", e => {
+    const files = Array.from(e.target.files || [])
+      .filter(f => /\.(jpe?g|png|webp|gif)$/i.test(f.name))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+    pendingFolder = files.length ? files : null;
+    setText("impFolderInfo", files.length
+      ? `${files.length} imagens prontas para o Cap. ${clampCap($("impCap").value)}. Confirme para contar e salvar.`
+      : "Nenhuma imagem encontrada nessa pasta.");
+    $("btnImpFolder").disabled = !files.length;
+    setMsg("impFolderMsg", "");
+  });
+  on("btnImpFolder", "click", async () => {
+    if (!pendingFolder) return;
+    const cap = clampCap($("impCap").value), idx = cap - 1;
+    const iso = $("impDate").value || todayISO();
+    const files = pendingFolder;
+    const count = files.length;
+    S.chapterPages[idx] = count;
+    const d = setDone(idx, count, iso);
+    let saved = true;
+    try {
+      await idbClearChapter(cap);
+      dimClearCap(cap);
+      cloudForgetCap(cap);
+      for (let i = 0; i < count; i++) await idbPut(`${cap}-${i + 1}`, files[i]);
+      urlCache.clear();
+      queueUpload();
+    } catch (err) { saved = false; }
+    pendingFolder = null;
+    $("folderInput").value = "";
+    setText("impFolderInfo", "Escolha a pasta de um capítulo já fechado.");
+    $("btnImpFolder").disabled = true;
+    setMsg("impFolderMsg", saved
+      ? `Cap. ${cap} com ${count} páginas. ${d > 0 ? "+" + d + " contadas" : "Contagem já estava igual"} em ${shortBR(iso)}.`
+      : "Não foi possível salvar as imagens neste navegador. A contagem foi feita mesmo assim.",
+      saved ? "ok" : "warn");
+    renderChapterTable();
+    updateAll();
+    toast(`Cap. ${cap}: ${count} páginas importadas`, "ok");
+  });
+
+  // off
+  on("btnAddOff", "click", () => {
+    const s = $("offStart").value, e = $("offEnd").value || s;
+    const reason = $("offReason").value.trim();
+    if (!s) return;
+    S.offPeriods.push({ id: Date.now(), start: s <= e ? s : e, end: s <= e ? e : s, reason });
+    $("offReason").value = "";
+    updateAll();
+  });
+
+  // planner: objetivos
+  on("kindCap", "click", () => setPlanKind("cap"));
+  on("kindPags", "click", () => setPlanKind("pags"));
+  on("btnAddPlan", "click", () => {
+    const s = $("planStart").value;
+    let e = $("planEnd").value || s;
+    const title = $("planTitle").value.trim();
+    if (!s) { setMsg("planMsg", "Escolha a data de início.", "warn"); return; }
+    if (e < s) e = s;
+    if (planKind === "cap") {
+      const raw = Math.floor(Number($("planCap").value));
+      if (!(raw >= 1 && raw <= TOTAL)) { setMsg("planMsg", "Informe um capítulo entre 1 e 57.", "warn"); return; }
+      const cap = raw;
+      if (S.done[cap - 1] >= S.chapterPages[cap - 1]) { setMsg("planMsg", `O Cap. ${cap} já está completo.`, "warn"); return; }
+      S.goals.push({ id: Date.now(), kind: "cap", cap, start: s, end: e, title });
+      setMsg("planMsg", `Objetivo salvo: Cap. ${cap} até ${shortBR(e)}.`, "ok");
+    } else {
+      const pags = Math.floor(Number($("planPags").value));
+      if (!(pags >= 1)) { setMsg("planMsg", "Informe quantas páginas por dia.", "warn"); return; }
+      S.goals.push({ id: Date.now(), kind: "pags", pags, start: s, end: e, title });
+      setMsg("planMsg", `Objetivo salvo: ${pags} págs. por dia de ${periodo({ start: s, end: e })}.`, "ok");
+    }
+    $("planTitle").value = "";
+    updateAll();
+  });
+  on("offList", "click", e => {
+    const b = e.target.closest("button[data-del]");
+    if (!b) return;
+    const id = Number(b.dataset.del);
+    S.offPeriods = S.offPeriods.filter(p => p.id !== id);
+    S.tomb.offPeriods.push(id);
+    updateAll();
+  });
+  on("planList", "click", e => {
+    const b = e.target.closest("button[data-del]");
+    if (!b) return;
+    const id = Number(b.dataset.del);
+    if (b.dataset.kind === "goal") { S.goals = S.goals.filter(g => g.id !== id); S.tomb.goals.push(id); }
+    else { S.plans = S.plans.filter(p => p.id !== id); S.tomb.plans.push(id); }
+    updateAll();
+  });
+
+  // calendário
+  let viewYear = new Date().getFullYear();
+  let viewMonth = new Date().getMonth();
+  on("btnPrevMonth", "click", () => { viewMonth--; if (viewMonth < 0) { viewMonth = 11; viewYear--; } updateAll(); });
+  on("btnNextMonth", "click", () => { viewMonth++; if (viewMonth > 11) { viewMonth = 0; viewYear++; } updateAll(); });
+
+  // estante
+  on("shelfGrid", "click", e => {
+    const b = e.target.closest("button");
+    if (b) {
+      const v = Number(b.dataset.vol);
+      if (b.dataset.act === "ler") pullVolume(v, b.closest(".vol-card") && b.closest(".vol-card").querySelector(".vol-cover"));
+      else { PG.vol = v; switchView("viewPages"); }
+      return;
+    }
+    const cov = e.target.closest(".vol-cover");
+    if (cov) pullVolume(Number(cov.dataset.vol), cov);
+  });
+  on("btnBackShelf", "click", backToShelf);
+  on("btnToggleVols", "click", () => {
+    const p = $("volsPanel");
+    p.hidden = !p.hidden;
+    if (!p.hidden) renderVolEdit();
+  });
+  on("btnSaveVols", "click", () => {
+    const vals = Array.from(document.querySelectorAll("[data-vol-end]")).map(el => Math.floor(Number(el.value)));
+    if (!validVolEnds(vals)) {
+      setMsg("volMsg", "Confira: cada número tem que ser maior que o anterior e o último volume tem que terminar no 57.", "warn");
+      return;
+    }
+    S.volEnds = vals;
+    if (PG.vol > volCount()) PG.vol = volCount();
+    setMsg("volMsg", "Volumes salvos.", "ok");
+    renderShelf();
+    updateAll();
+    if (!$("viewPages").hidden) renderPages();
+  });
+
+  // leitor
+  on("btnNextPg", "click", nextPage);
+  on("btnPrevPg", "click", prevPage);
+  on("btnCoverToggle", "click", () => { if (RD.open) closeBook(); else openBook(); });
+  on("cover", "click", () => { if (!RD.open) openBook(); });
+  on("btnDir", "click", () => { S.rtl = !S.rtl; saveState(); renderReader(); });
+  on("readerChap", "change", e => { const c = parseInt(e.target.value, 10); if (c) jumpToCap(c); });
+  $("pL").parentElement.addEventListener("click", () => { if (RD.open) prevPage(); });
+  $("pR").parentElement.addEventListener("click", () => { if (RD.open) nextPage(); });
+  document.addEventListener("keydown", e => {
+    if ($("bookArea").hidden) return;
+    if (e.key === "ArrowRight") { e.preventDefault(); nextPage(); }
+    if (e.key === "ArrowLeft") { e.preventDefault(); prevPage(); }
+  });
+
+  // páginas
+  on("pgVol", "change", e => { PG.vol = Number(e.target.value) || 1; renderPages(); });
+  on("pgChapters", "click", e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const act = b.dataset.act;
+    const c = Number(b.dataset.cap), p = Number(b.dataset.pg);
+    if (act === "replace") { PG.target = { cap: c, pg: p }; $("pageFile").click(); }
+    else if (act === "add") { PG.target = { cap: c }; $("addFiles").click(); }
+    else if (act === "remove") {
+      if (b.dataset.state !== "confirm") {
+        b.dataset.state = "confirm";
+        b.textContent = "Confirmar";
+        setTimeout(() => { if (b.isConnected) { b.dataset.state = ""; b.textContent = "Remover"; } }, 4000);
+      } else {
+        removePage(c, p);
+      }
+    }
+  });
+  on("pageFile", "change", async e => {
+    const f = e.target.files[0];
+    const t = PG.target;
+    e.target.value = "";
+    if (!f || !t) return;
+    try {
+      const T = S.chapterPages[t.cap - 1];
+      const arr = await idbLoadChapter(t.cap, T);
+      arr[t.pg - 1] = f;
+      await idbSaveChapter(t.cap, arr);
+      dimClearCap(t.cap);
+      cloudForgetPage(t.cap, t.pg);
+      queueUpload();
+      urlCache.clear();
+      toast(`Página ${t.pg} do Cap. ${t.cap} trocada`, "ok");
+      renderPages();
+      if (!$("viewShelf").hidden) refreshReader();
+    } catch (err) { toast("Não consegui salvar a imagem neste navegador."); }
+  });
+  on("addFiles", "change", async e => {
+    const files = Array.from(e.target.files || [])
+      .filter(f => /\.(jpe?g|png|webp|gif)$/i.test(f.name))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+    e.target.value = "";
+    const t = PG.target;
+    if (!files.length || !t) return;
+    try {
+      const idx = t.cap - 1;
+      const T = S.chapterPages[idx];
+      const arr = await idbLoadChapter(t.cap, T);
+      arr.push(...files);
+      await idbSaveChapter(t.cap, arr);
+      dimClearCap(t.cap);
+      queueUpload();
+      S.chapterPages[idx] = T + files.length;
+      urlCache.clear();
+      setDone(idx, (await presentPages(t.cap)).length, todayISO());
+      renderChapterTable();
+      updateAll();
+      renderPages();
+      toast(`+${files.length} páginas no fim do Cap. ${t.cap}`, "ok");
+    } catch (err) { toast("Não consegui adicionar as imagens neste navegador."); }
+  });
+
+  // backup
+  on("btnExport", "click", openExport);
+  on("btnCloseExport", "click", () => { $("exportBox").hidden = true; });
+  on("exportBox", "click", e => { if (e.target === $("exportBox")) $("exportBox").hidden = true; });
+  on("btnCopy", "click", () => {
+    const ta = $("exportText");
+    ta.select();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(ta.value).then(() => toast("Backup copiado.", "ok"), () => toast("Selecionado. Copie com Ctrl+C."));
+    } else toast("Selecionado. Copie com Ctrl+C.");
+  });
+  on("btnRestorePasted", "click", () => restoreFromText($("exportText").value));
+  on("btnImport", "click", () => $("fileImport").click());
+  on("fileImport", "change", e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => restoreFromText(String(ev.target.result));
+    reader.readAsText(file);
+  });
+
+  // ---------- apagar tudo (progresso, objetivos, páginas importadas) ----------
+  let resetArmed = null;
+  on("btnReset", "click", async () => {
+    const b = $("btnReset");
+    if (!resetArmed) {
+      b.textContent = "Confirmar: apagar tudo";
+      resetArmed = setTimeout(() => { resetArmed = null; b.textContent = "Apagar dados"; }, 4000);
+      return;
+    }
+    clearTimeout(resetArmed);
+    resetArmed = null;
+    b.textContent = "Apagar dados";
+    await apagarTudo();
+  });
+  async function apagarTudo() {
+    ["akuNoHanaTrackerV4", "akuNoHanaTrackerV3", DIMKEY].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+    try { if (dbPromise) { const db = await dbPromise; db.close(); } } catch (e) {}
+    dbPromise = null;
+    await new Promise(res => {
+      const r = indexedDB.deleteDatabase("akuNoHanaPaginas");
+      r.onsuccess = r.onerror = r.onblocked = () => res();
+    });
+    urlCache.clear();
+    Object.keys(CLOUD.pages).forEach(c => cloudForgetCap(Number(c)));
+    CLOUD.fresh = true;
+    S = defaultState();
+    pendingFiles = null;
+    pendingFolder = null;
+    RD.vol = null; RD.open = false; RD.spreads = []; RD.spread = 0;
+    $("bookArea").hidden = true;
+    $("shelfSection").hidden = false;
+    $("impFiles").value = "";
+    $("folderInput").value = "";
+    $("impDate").value = todayISO();
+    $("planStart").value = todayISO();
+    $("planEnd").value = todayISO();
+    $("offStart").value = todayISO();
+    $("offEnd").value = todayISO();
+    renderChapterTable();
+    updateAll();
+    refreshImpStart();
+    toast("Dados apagados. Tudo começa do zero.", "ok");
+  }
+
+  // ---------- nuvem: progresso e páginas na conta, iguais em todos os aparelhos ----------
+  // progresso: data/users/<id>/progress. Páginas: data/users/<id>/cap-N, com o id de cada imagem
+  // guardada em assets. Cada aparelho mantém as imagens que importou e lê as demais pela nuvem.
+  const CLOUD = {
+    db: null, assets: null, uid: null, timer: null, retryTimer: null,
+    synced: false, quotaFull: false, uploading: false, uploadAgain: false,
+    pending: 0, chainP: null, fresh: false,
+    bootJSON: null, lastProgressJSON: null, lastRemoteJSON: null,
+    pages: {}, lastPagesJSON: {}, lastRemotePagesJSON: {}
+  };
+  const CLOUD_ROOT = () => `data/users/${CLOUD.uid}`;
+  const horaAgora = () => new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  function setCloudStatus(txt, tone) {
+    const el = $("cloudStatus");
+    if (!el) return;
+    el.textContent = txt;
+    el.className = "saved" + (tone ? " " + tone : "");
+  }
+  function cloudPageCount() { return Object.values(CLOUD.pages).reduce((a, m) => a + Object.keys(m || {}).length, 0); }
+  // uma gravação por vez: a fila mantém a ordem e conta as que estão em andamento
+  function cloudQueue(task) {
+    CLOUD.pending++;
+    const p = (CLOUD.chainP || Promise.resolve()).then(task).then(
+      () => { CLOUD.pending--; return true; },
+      e => { CLOUD.pending--; console.warn("nuvem:", e); return false; });
+    CLOUD.chainP = p;
+    return p;
+  }
+  // junta o progresso deste aparelho com o da nuvem: objetivos, dias off e anotações de um e de outro;
+  // exclusões valem para os dois; páginas e dias ficam com o maior valor
+  function mergeList(a, b, dead) {
+    const seen = new Map();
+    [...(a || []), ...(b || [])].forEach(x => { if (!dead.includes(x.id) && !seen.has(x.id)) seen.set(x.id, x); });
+    return [...seen.values()];
+  }
+  function mergeProgress(loc, remRaw) {
+    const rem = mergeInto(JSON.parse(JSON.stringify(remRaw)));
+    const tomb = {};
+    for (const k of ["goals", "plans", "offPeriods"]) tomb[k] = [...new Set([...(loc.tomb[k] || []), ...(rem.tomb[k] || [])])];
+    const out = { ...loc, tomb };
+    out.goals = mergeList(loc.goals, rem.goals, tomb.goals);
+    out.plans = mergeList(loc.plans, rem.plans, tomb.plans);
+    out.offPeriods = mergeList(loc.offPeriods, rem.offPeriods, tomb.offPeriods);
+    const log = {};
+    for (const k of new Set([...Object.keys(loc.log || {}), ...Object.keys(rem.log || {})])) {
+      const caps = {};
+      for (const e of [(loc.log || {})[k], (rem.log || {})[k]]) {
+        if (e && e.caps) for (const [c, n] of Object.entries(e.caps)) caps[c] = Math.max(caps[c] || 0, n);
+      }
+      const n = Object.values(caps).reduce((x, y) => x + y, 0);
+      if (n > 0) log[k] = { n, caps };
+    }
+    out.log = log;
+    out.done = loc.done.map((v, i) => Math.min(loc.chapterPages[i], Math.max(v, rem.done[i] || 0)));
+    return out;
+  }
+  function cloudSaveProgress() {
+    if (!CLOUD.synced || !CLOUD.db) return;
+    const json = JSON.stringify(S);
+    if (json === CLOUD.lastProgressJSON) return;
+    CLOUD.lastProgressJSON = json;
+    const path = `${CLOUD_ROOT()}/progress`;
+    cloudQueue(async () => {
+      if (!CLOUD.fresh) {
+        const snap = await CLOUD.db.doc(path).get();
+        if (snap.exists && snap.data()) S = mergeProgress(S, snap.data());
+      }
+      CLOUD.fresh = false;
+      const body = JSON.parse(JSON.stringify(S));
+      CLOUD.lastProgressJSON = JSON.stringify(S);
+      lsSet(KEY, CLOUD.lastProgressJSON);
+      await CLOUD.db.doc(path).set(body);
+      CLOUD.lastRemoteJSON = JSON.stringify(body);
+    }).then(ok => {
+      if (ok) { setCloudStatus(`Salvo na nuvem às ${horaAgora()}`); updateAll(); }
+      else { CLOUD.lastProgressJSON = null; setCloudStatus("Sem conexão com a nuvem. Tento de novo.", "warn"); }
+    });
+  }
+  function cloudSavePages(c) {
+    if (!CLOUD.synced || !CLOUD.db) return Promise.resolve(false);
+    const json = JSON.stringify(CLOUD.pages[c] || {});
+    if (json === CLOUD.lastPagesJSON[c]) return Promise.resolve(true);
+    CLOUD.lastPagesJSON[c] = json;
+    const body = { pages: JSON.parse(json) };
+    return cloudQueue(() => CLOUD.db.doc(`${CLOUD_ROOT()}/cap-${c}`).set(body)).then(ok => {
+      if (!ok) CLOUD.lastPagesJSON[c] = null;
+      return ok;
+    });
+  }
+  function cloudDeleteAsset(id) { if (id && CLOUD.assets) CLOUD.assets.delete(id).catch(() => {}); }
+  // página trocada ou reimportada: o arquivo antigo sai da nuvem
+  function cloudForgetPage(c, p) {
+    const map = CLOUD.pages[c];
+    if (!map || map[p] === undefined) return;
+    cloudDeleteAsset(map[p]);
+    delete map[p];
+  }
+  function cloudForgetCap(c) {
+    Object.values(CLOUD.pages[c] || {}).forEach(cloudDeleteAsset);
+    CLOUD.pages[c] = {};
+    cloudSavePages(c);
+  }
+  // página removida: as seguintes descem uma posição, como no livro
+  function cloudRemovePage(c, p) {
+    const next = {};
+    Object.entries(CLOUD.pages[c] || {}).forEach(([k, id]) => {
+      const n = Number(k);
+      if (n === p) cloudDeleteAsset(id);
+      else next[n > p ? n - 1 : n] = id;
+    });
+    CLOUD.pages[c] = next;
+    cloudSavePages(c);
+  }
+  function scheduleRetry() { clearTimeout(CLOUD.retryTimer); CLOUD.retryTimer = setTimeout(queueUpload, 20000); }
+  // envia para a nuvem as páginas deste aparelho que ainda não estão lá
+  async function queueUpload() {
+    if (!CLOUD.synced || !CLOUD.assets) return;
+    if (CLOUD.uploading) { CLOUD.uploadAgain = true; return; }
+    CLOUD.uploading = true;
+    try {
+      do { CLOUD.uploadAgain = false; await uploadPending(); } while (CLOUD.uploadAgain && !CLOUD.quotaFull);
+    } finally { CLOUD.uploading = false; }
+  }
+  async function uploadPending() {
+    for (let c = 1; c <= TOTAL && !CLOUD.quotaFull; c++) {
+      const nums = await localPageNums(c);
+      let changed = false;
+      try {
+        for (const p of nums) {
+          if (CLOUD.quotaFull) break;
+          if (!CLOUD.pages[c]) CLOUD.pages[c] = {};
+          if (CLOUD.pages[c][p] !== undefined) continue;
+          const blob = await idbGet(`${c}-${p}`);
+          if (!blob) continue;
+          const res = await CLOUD.assets.upload(blob, blob.type ? undefined : { type: "image/jpeg" });
+          (CLOUD.pages[c] || (CLOUD.pages[c] = {}))[p] = res.id;
+          changed = true;
+          setCloudStatus(`Enviando páginas… ${cloudPageCount()} na nuvem`);
+        }
+      } catch (e) {
+        if (e && e.code === "quota_or_state") {
+          CLOUD.quotaFull = true;
+          setCloudStatus(`Armazenamento da nuvem cheio: ${cloudPageCount()} págs. enviadas. O resto fica neste aparelho.`, "warn");
+        } else {
+          setCloudStatus("Não enviei algumas páginas agora. Tento de novo em instantes.", "warn");
+          scheduleRetry();
+        }
+      } finally {
+        if (changed) await cloudSavePages(c);
+      }
+      if (CLOUD.quotaFull) return;
+    }
+    if (!CLOUD.quotaFull) setCloudStatus(`Sincronizado às ${horaAgora()} · ${cloudPageCount()} págs. na nuvem`);
+  }
+  // adota o progresso que veio da nuvem (outro aparelho)
+  function adoptProgress(raw) {
+    CLOUD.lastRemoteJSON = JSON.stringify(raw);
+    S = mergeProgress(S, raw);
+    CLOUD.lastProgressJSON = JSON.stringify(S);
+    lsSet(KEY, CLOUD.lastProgressJSON);
+    renderChapterTable();
+  }
+  function onCloudSnapshot(snap) {
+    if (snap.metadata.fromCache && !CLOUD.synced) return; // espera a resposta do servidor
+    const docs = {};
+    snap.docs.forEach(d => { docs[d.id] = d; });
+    const busy = CLOUD.pending > 0 || snap.metadata.hasPendingWrites;
+    let progChanged = false, pagesChanged = false;
+    if (!CLOUD.synced) {
+      CLOUD.synced = true;
+      clearTimeout(CLOUD.timer);
+      const prog = docs.progress;
+      // primeira leitura: se este aparelho não mudou nada antes de sincronizar, vale o que está na nuvem;
+      // senão (ou se a nuvem está vazia) vale o que está aqui, que é então enviado
+      if (prog && prog.exists && JSON.stringify(S) === CLOUD.bootJSON) { adoptProgress(prog.data()); progChanged = true; }
+      else cloudSaveProgress();
+    } else if (!busy && docs.progress && docs.progress.exists) {
+      const j = JSON.stringify(docs.progress.data());
+      if (j !== CLOUD.lastRemoteJSON) { adoptProgress(docs.progress.data()); progChanged = true; }
+    }
+    if (!busy) {
+      for (let c = 1; c <= TOTAL; c++) {
+        const d = docs[`cap-${c}`];
+        const j = JSON.stringify(d && d.exists ? ((d.data() || {}).pages || {}) : {});
+        if (j !== CLOUD.lastRemotePagesJSON[c]) {
+          CLOUD.lastRemotePagesJSON[c] = j;
+          CLOUD.lastPagesJSON[c] = j;
+          CLOUD.pages[c] = JSON.parse(j);
+          pagesChanged = true;
+        }
+      }
+    }
+    if (pagesChanged) urlCache.clear();
+    if (progChanged || pagesChanged) updateAll();
+    if (CLOUD.synced) {
+      if (CLOUD.assets) { queueUpload(); if (!busy && !CLOUD.uploading) setCloudStatus(`Sincronizado às ${horaAgora()} · ${cloudPageCount()} págs. na nuvem`); }
+      else setCloudStatus("Progresso sincronizado · imagens só neste aparelho", "warn");
+    }
+  }
+  async function cloudInit() {
+    const claude = window.claude;
+    if (!claude || typeof claude.use !== "function") { setCloudStatus("Só neste aparelho", "warn"); return; }
+    try {
+      const [db, user, assets] = await Promise.all([claude.use("db"), claude.use("user"), claude.use("assets")]);
+      if (!db || !user) { setCloudStatus("Sem conta: dados só neste aparelho", "warn"); return; }
+      CLOUD.db = db;
+      CLOUD.assets = assets || null;
+      CLOUD.uid = String(await user.id());
+      setCloudStatus("Conectando à nuvem…");
+      CLOUD.timer = setTimeout(() => {
+        if (!CLOUD.synced) setCloudStatus("Ainda sem resposta da nuvem. Dados salvos neste aparelho.", "warn");
+      }, 10000);
+      db.collection(CLOUD_ROOT()).onSnapshot(onCloudSnapshot, () => {
+        setCloudStatus("Nuvem indisponível agora. Dados salvos neste aparelho.", "warn");
+      });
+      if (CLOUD.assets) {
+        try {
+          const { usage } = await CLOUD.assets.list();
+          const el = $("cloudStatus");
+          if (el && usage) el.title = `Imagens na nuvem: ${usage.files} de ${usage.maxFiles} arquivos, ${(usage.bytes / 1048576).toFixed(0)} MB de ${(usage.maxBytes / 1048576).toFixed(0)} MB`;
+        } catch (e) {}
+      }
+    } catch (e) {
+      setCloudStatus("Só neste aparelho", "warn");
+    }
+  }
+
+  // ---------- arte original: a flor-olho gerada em código, uma variação por volume ----------
+  function artRng(seed) { let x = seed * 9301 + 49297; return () => { x = (x * 9301 + 49297) % 233280; return x / 233280; }; }
+  function florInner(seed, rot) {
+    const R = artRng(seed);
+    const ink = "#d9d4c7", sphere = "#e9e4d6";
+    let halo = "";
+    for (let i = 0; i < 110; i++) {
+      const a = 2 * Math.PI * i / 110 + (R() - 0.5) * 0.04;
+      const r0 = 66, L = 22 + R() * 26, bend = (R() - 0.5) * 0.7;
+      const pt = (r, ang) => [150 + r * Math.cos(ang), 118 + r * Math.sin(ang)];
+      const [x0, y0] = pt(r0, a), [x1, y1] = pt(r0 + L, a + bend), [qx, qy] = pt(r0 + L * 0.5, a + bend * 0.5 + 0.12);
+      halo += `M${x0.toFixed(1)} ${y0.toFixed(1)}Q${qx.toFixed(1)} ${qy.toFixed(1)} ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+    }
+    let hatch = "";
+    for (let k = 0; k < 9; k++) {
+      const y = 118 + k * 4.2;
+      if (y > 150) break;
+      const half = Math.sqrt(Math.max(0, 2500 - (y - 100) ** 2)) * 0.92;
+      hatch += `M${(150 - half).toFixed(1)} ${y.toFixed(1)}H${(150 + half).toFixed(1)}`;
+    }
+    return `<g transform="rotate(${rot} 150 200)">`
+      + `<path d="${halo}" stroke="${ink}" stroke-width="1.6" fill="none" stroke-linecap="round"/>`
+      + `<circle cx="150" cy="118" r="72" fill="#000"/>`
+      + `<circle cx="150" cy="100" r="50" fill="${sphere}" stroke="${ink}" stroke-width="2"/>`
+      + `<path d="${hatch}" stroke="${ink}" stroke-width="0.9" fill="none" opacity="0.8"/>`
+      + `<path d="M128 62Q150 36 172 62Q158 74 150 74Q142 74 128 62Z" fill="#000"/>`
+      + `<path d="M150 186C152 230 146 270 152 330" stroke="${ink}" stroke-width="3.2" fill="none" stroke-linecap="round"/>`
+      + `<path d="M149 232C128 222 112 226 100 246C118 244 134 240 149 240Z" fill="${ink}"/>`
+      + `<path d="M151 262C170 250 196 240 214 214C196 222 176 232 153 268Z" fill="${ink}"/>`
+      + `<path d="M149 300C136 292 124 296 116 308C128 306 140 304 149 306Z" fill="${ink}"/>`
+      + `</g>`;
+  }
+  // capa de volume sem imagem: fundo escuro, sol vermelho e a flor, sempre igual para o mesmo volume
+  function coverSVG(v) {
+    const R = artRng(v * 31 + 7);
+    const rot = Math.round((R() - 0.5) * 30);
+    const sun = 86 + Math.round(R() * 22);
+    return `<svg viewBox="0 0 300 420" preserveAspectRatio="xMidYMid slice" aria-hidden="true">`
+      + `<rect width="300" height="420" fill="#070707"/>`
+      + `<path d="M0 360L300 320M0 390L300 350M0 020L300 060" stroke="#262626" stroke-width="1"/>`
+      + `<circle cx="150" cy="150" r="${sun}" fill="#c8001a" opacity="0.9"/>`
+      + `<g transform="translate(0 40)">${florInner(v * 13 + 5, rot)}</g>`
+      + `</svg>`;
+  }
+  // padrão de fundo (mesma flor, em miniatura, repetida)
+  function artTileURL() {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="260" height="260" viewBox="0 0 260 260">`
+      + `<g transform="translate(40 30) scale(0.3)">${florInner(41, -8)}</g>`
+      + `<g transform="translate(-10 130) scale(0.22)">${florInner(77, 14)}</g>`
+      + `<g transform="translate(150 150) scale(0.18)">${florInner(9, 30)}</g>`
+      + `</svg>`;
+    return `url("data:image/svg+xml;base64,${btoa(svg)}")`;
+  }
+  // flor de olhos fechados (original): a flor-olho com a pálpebra cerrada e cílios
+  function florClosedInner(seed, rot) {
+    const R = artRng(seed);
+    const ink = "#d9d4c7";
+    let halo = "";
+    for (let i = 0; i < 110; i++) {
+      const a = 2 * Math.PI * i / 110 + (R() - 0.5) * 0.04;
+      const r0 = 66, L = 22 + R() * 26, bend = (R() - 0.5) * 0.7;
+      const pt = (r, ang) => [150 + r * Math.cos(ang), 118 + r * Math.sin(ang)];
+      const [x0, y0] = pt(r0, a), [x1, y1] = pt(r0 + L, a + bend), [qx, qy] = pt(r0 + L * 0.5, a + bend * 0.5 + 0.12);
+      halo += `M${x0.toFixed(1)} ${y0.toFixed(1)}Q${qx.toFixed(1)} ${qy.toFixed(1)} ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+    }
+    return `<g transform="rotate(${rot} 150 200)">`
+      + `<path d="${halo}" stroke="${ink}" stroke-width="1.6" fill="none" stroke-linecap="round"/>`
+      + `<circle cx="150" cy="118" r="72" fill="#000"/>`
+      + `<circle cx="150" cy="100" r="50" fill="#e9e4d6" stroke="${ink}" stroke-width="2"/>`
+      + `<path d="M116 104Q150 134 184 104" stroke="#000" stroke-width="3.2" fill="none" stroke-linecap="round"/>`
+      + `<path d="M124 111L119 121M140 122L137 132M160 122L163 132M176 111L181 121" stroke="#000" stroke-width="2" fill="none" stroke-linecap="round"/>`
+      + `<path d="M150 186C152 230 146 270 152 330" stroke="${ink}" stroke-width="3.2" fill="none" stroke-linecap="round"/>`
+      + `<path d="M149 232C128 222 112 226 100 246C118 244 134 240 149 240Z" fill="${ink}"/>`
+      + `<path d="M151 262C170 250 196 240 214 214C196 222 176 232 153 268Z" fill="${ink}"/>`
+      + `<path d="M149 300C136 292 124 296 116 308C128 306 140 304 149 306Z" fill="${ink}"/>`
+      + `</g>`;
+  }
+  // broto (original): caule, duas folhas e um botão de olhos fechados
+  function budInner(seed) {
+    const R = artRng(seed);
+    const lean = Math.round((R() - 0.5) * 24);
+    const ink = "#d9d4c7";
+    return `<path d="M150 300C${150 + lean} 260 ${150 - lean} 210 150 176" stroke="${ink}" stroke-width="4" fill="none" stroke-linecap="round"/>`
+      + `<path d="M150 250C128 236 112 240 102 256C122 256 138 256 150 258Z" fill="${ink}"/>`
+      + `<path d="M150 228C170 214 190 216 202 230C184 234 168 236 150 240Z" fill="${ink}"/>`
+      + `<circle cx="150" cy="158" r="30" fill="#000" stroke="${ink}" stroke-width="2"/>`
+      + `<path d="M130 160Q150 176 170 160" stroke="${ink}" stroke-width="2.5" fill="none" stroke-linecap="round"/>`
+      + `<path d="M138 164L135 172M150 172L150 180M162 164L165 172" stroke="${ink}" stroke-width="1.6" fill="none" stroke-linecap="round"/>`;
+  }
+  // padrão repetido atrás dos cartões (mesmas flores, em miniatura)
+  function artTileURL() {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="260" height="260" viewBox="0 0 260 260">`
+      + `<g transform="translate(40 30) scale(0.3)">${florClosedInner(41, -8)}</g>`
+      + `<g transform="translate(-10 130) scale(0.22)">${florClosedInner(77, 14)}</g>`
+      + `<g transform="translate(150 150) scale(0.18)">${florClosedInner(9, 30)}</g>`
+      + `</svg>`;
+    return `url("data:image/svg+xml;base64,${btoa(svg)}")`;
+  }
+  // fundo: botões e flores de olhos fechados que crescem e balançam devagar
+  function bgGrowLayer() {
+    const R = artRng(2026);
+    let html = "";
+    for (let i = 0; i < 18; i++) {
+      const bloom = R() > 0.45;
+      const left = (R() * 96).toFixed(1), top = (R() * 92).toFixed(1);
+      const w = Math.round(bloom ? 70 + R() * 60 : 40 + R() * 30);
+      const delay = (R() * 9).toFixed(1), sway = (6 + R() * 5).toFixed(1);
+      const rot = Math.round((R() - 0.5) * 24);
+      const inner = bloom ? florClosedInner(100 + i, rot) : budInner(100 + i);
+      const vb = bloom ? "0 0 300 360" : "0 0 300 320";
+      html += `<svg viewBox="${vb}" style="left:${left}%;top:${top}%;width:${w}px;animation-delay:${delay}s,0s;animation-duration:9s,${sway}s" aria-hidden="true">${inner}</svg>`;
+    }
+    const layer = document.createElement("div");
+    layer.className = "bg-grow";
+    layer.innerHTML = html;
+    document.body.prepend(layer);
+  }
+  // capa puxada para fora antes de abrir o volume
+  const reduceMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function pullVolume(v, cov) {
+    if (!cov || reduceMotion() || !cov.animate) { openVolume(v); return; }
+    if (cov.dataset.pulling) return;
+    cov.dataset.pulling = "1";
+    const r = cov.getBoundingClientRect();
+    const ghost = cov.cloneNode(true);
+    ghost.removeAttribute("data-pulling");
+    ghost.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;z-index:70;pointer-events:none;`;
+    document.body.appendChild(ghost);
+    cov.style.visibility = "hidden";
+    ghost.animate([
+      { transform: "perspective(900px) translate(0, 0) rotateY(0deg)", opacity: 1 },
+      { transform: "perspective(900px) translate(26px, -14px) rotateY(-34deg) scale(1.04)", opacity: 1, offset: 0.5 },
+      { transform: "perspective(900px) translate(70px, -8px) rotateY(-72deg) scale(1.06)", opacity: 0 }
+    ], { duration: 520, easing: "cubic-bezier(.4, .05, .2, 1)", fill: "forwards" });
+    setTimeout(() => { ghost.remove(); cov.style.visibility = ""; delete cov.dataset.pulling; openVolume(v); }, 540);
+  }
+  // volta da capa para a estante: ela entra deslizando de onde saiu
+  function returnVolume(v) {
+    if (reduceMotion()) return;
+    const el = document.querySelector(`#shelfGrid .vol-cover[data-vol="${v}"]`);
+    if (!el || !el.animate) return;
+    el.animate([
+      { transform: "perspective(900px) translate(70px, -8px) rotateY(-72deg) scale(1.06)", opacity: 0 },
+      { transform: "perspective(900px) translate(0, 0) rotateY(0deg) scale(1)", opacity: 1 }
+    ], { duration: 600, easing: "cubic-bezier(.2, .7, .2, 1)" });
+  }
+  (function applyArt() {
+    document.documentElement.style.setProperty("--tile", artTileURL());
+    bgGrowLayer();
+    const re = $("readerEmpty");
+    if (re) re.insertAdjacentHTML("afterbegin", `<div class="empty-art"><svg viewBox="0 0 300 360" aria-hidden="true">${florClosedInner(3, 0)}</svg></div>`);
+  })();
+
+  // ---------- modo editor (senha) ----------
+  // só o modo editor importa imagens e mexe em objetivos; fora dele, a estante fica para leitura
+  const EDITOR_HASH = "5125e62f9c577e668e16c300aed4f0088ca5a860c44cb2530ae30ba59f0a0834";
+  async function editorHash(txt) {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(txt));
+    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+  function setEditor(on, silent) {
+    document.body.classList.toggle("read-only", !on);
+    setText("btnEditor", on ? "Sair do modo editor" : "Modo editor");
+    try { if (on) sessionStorage.setItem("akuEditor", "1"); else sessionStorage.removeItem("akuEditor"); } catch (e) {}
+    if (!on) switchView("viewShelf");
+    if (!silent) toast(on ? "Modo editor ligado." : "Modo leitura: só a estante.", "ok");
+  }
+  function closeEditorBox() { $("editorBox").hidden = true; }
+  on("btnEditor", "click", () => {
+    if (!document.body.classList.contains("read-only")) { setEditor(false); return; }
+    $("editorPass").value = "";
+    setMsg("editorMsg", "");
+    $("editorBox").hidden = false;
+    setTimeout(() => $("editorPass").focus(), 50);
+  });
+  on("btnEditorCancel", "click", closeEditorBox);
+  on("editorBox", "click", e => { if (e.target === $("editorBox")) closeEditorBox(); });
+  async function tryEditor() {
+    let h = null;
+    try { h = await editorHash($("editorPass").value); }
+    catch (e) { setMsg("editorMsg", "Este navegador não consegue conferir a senha.", "warn"); return; }
+    if (h === EDITOR_HASH) { closeEditorBox(); setEditor(true); }
+    else { setMsg("editorMsg", "Senha incorreta.", "warn"); $("editorPass").select(); }
+  }
+  on("btnEditorOk", "click", tryEditor);
+  on("editorPass", "keydown", e => { if (e.key === "Enter") tryEditor(); });
+
+  // ---------- início ----------
+  loadState();
+  CLOUD.bootJSON = JSON.stringify(S);
+  $("impDate").value = todayISO();
+  $("offStart").value = todayISO();
+  $("offEnd").value = todayISO();
+  $("planStart").value = todayISO();
+  $("planEnd").value = todayISO();
+  setVal("impCap", curCap());
+  refreshImpStart();
+  setImpMode("pags");
+  setPlanKind("cap");
+  renderChapterTable();
+  updateAll();
+  setInterval(updateAll, 60000);
+  { let on = false; try { on = sessionStorage.getItem("akuEditor") === "1"; } catch (e) {} setEditor(on, true); }
+  cloudInit();
+})();
+</script>
+</body>
+</html>
