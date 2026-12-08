@@ -274,6 +274,8 @@
   .cover-back { transform: rotateY(180deg); background: #e9e2d1; color: var(--ink); display: flex; align-items: center; justify-content: center; font-family: var(--serif); font-size: .9rem; padding: 24px; text-align: center; }
   .pg-indicator { font-size: .84rem; color: var(--mute); text-align: center; font-variant-numeric: tabular-nums; }
   .reader-nav { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+  .reader-nav.rtl #btnNextPg { order: -1; }
+  .reader-nav.rtl #btnPrevPg { order: 1; }
   .reader-hint { font-size: .76rem; color: var(--mute); text-align: center; }
 
   /* páginas */
@@ -410,6 +412,28 @@
   .vol-ph svg, .cover-art svg { position: absolute; inset: 0; width: 100%; height: 100%; }
   .vol-ph span, .cover-ph { position: absolute; top: 10px; left: 12px; z-index: 3; background: #000; border: 1px solid var(--bone); padding: 2px 7px; font-family: var(--display); font-weight: 900; font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; color: var(--bone); }
   .empty-art svg { width: 150px; height: auto; display: block; margin: 0 auto 14px; }
+
+  /* sombra que escurece a folha no meio da virada */
+  .leaf-shade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 3; transform: translateZ(1px); }
+  /* as imagens entram com um leve fade, sem piscar */
+  .page-body img { animation: pgFade .26s ease both; }
+  @keyframes pgFade { from { opacity: 0; } to { opacity: 1; } }
+  /* zoom: a imagem da página cresce e acompanha o arraste */
+  .book .page-body img { transition: transform .34s cubic-bezier(.3, .7, .3, 1); -webkit-user-drag: none; user-select: none; }
+  /* zoom livre: o contêiner do livro cresce em torno do centro; o perspective fica aqui para a folha girar em 3D */
+  .book-zoom { position: relative; perspective: 2400px; transform-origin: 50% 50%; transform: translate(var(--px, 0px), var(--py, 0px)) scale(var(--z, 1)); transition: transform .3s cubic-bezier(.3, .7, .3, 1); }
+  .book-zoom.live, .book-zoom.dragging { transition: none; }
+  .reader-stage { touch-action: pan-y; }
+  .reader-stage.zoomed { touch-action: none; }
+  .reader-stage.zoomed .book-zoom { cursor: grab; }
+  .reader-stage.zoomed .book-zoom.dragging { cursor: grabbing; }
+  /* tela cheia de leitura (o navegador mostra a tela inteira; este CSS cobre o resto) */
+  .fs-reader { position: fixed !important; inset: 0; z-index: 300; margin: 0 !important; border: 0 !important; border-radius: 0 !important; max-width: none !important; width: 100% !important; height: 100%; overflow: auto; background: #050506 !important; display: flex; flex-direction: column; justify-content: center; box-sizing: border-box; padding: max(12px, env(safe-area-inset-top, 0px)) 16px max(12px, env(safe-area-inset-bottom, 0px)) !important; }
+  .fs-reader .reader-hint, .fs-reader .reader-top > div:first-child, .fs-reader .reader-empty { display: none !important; }
+  .fs-reader .reader-stage { flex: 1 1 auto; min-height: 0; align-items: center; padding: 0; }
+  .fs-reader .book, .fs-reader .book.single.wide { width: min(96vw, calc((100vh - 230px) * 1.36)); }
+  .fs-reader .book.single:not(.wide) { width: min(96vw, calc((100vh - 230px) * .7)); }
+  .fs-reader .reader-tools { justify-content: center; }
 
   /* corte da página dupla: a cena se abre ao meio */
   .cut-scene { position: absolute; inset: 0; z-index: 12; pointer-events: none; perspective: 2400px; }
@@ -929,11 +953,14 @@
         <select id="readerChap" aria-label="Ir para capítulo"></select>
         <select id="viewMode" aria-label="Modo de leitura"><option value="full">Livro completo</option><option value="single">Página única</option></select>
         <button type="button" class="ghost small" id="btnDir"></button>
+        <button type="button" class="ghost small" id="btnZoom" aria-pressed="false">Zoom 2×</button>
+        <button type="button" class="ghost small" id="btnFull">Tela cheia</button>
       </div>
     </div>
     <div class="reader-empty" id="readerEmpty" hidden>Este volume ainda não tem páginas importadas.<br>Importe páginas no Painel.</div>
 
     <div class="reader-stage" id="stage">
+      <div class="book-zoom" id="bookZoom">
       <div class="book closed" id="book">
         <div class="book-shadow"></div>
         <div class="half left"><div class="page-body" id="pL"></div></div>
@@ -942,6 +969,7 @@
         <div class="leaf" id="leaf">
           <div class="face front page-body" id="leafFront"></div>
           <div class="face back page-body" id="leafBack"></div>
+          <div class="leaf-shade" id="leafShade"></div>
         </div>
         <div class="cover" id="cover">
           <div class="face cover-front">
@@ -950,6 +978,7 @@
           </div>
           <div class="face cover-back">Tradução em andamento.<br>Folha de guarda.</div>
         </div>
+      </div>
       </div>
     </div>
 
@@ -964,7 +993,7 @@
       <input type="number" id="gotoPg" min="1" step="1" inputmode="numeric" placeholder="nº" autocomplete="off" style="width:84px" />
       <button type="button" class="small" id="btnGotoPg">Ir</button>
     </div>
-    <p class="reader-hint">Setas do teclado viram páginas. Clique na página da direita para avançar e na da esquerda para voltar. Imagens em paisagem ocupam a página dupla inteira. Em "Página única", toque na borda esquerda para voltar e no resto da página para avançar.</p>
+    <p class="reader-hint" id="readerHint">Setas do teclado viram páginas. A tecla Z liga o zoom; com zoom, arraste a página para ver outras partes. Clique na página da direita para avançar e na da esquerda para voltar. Imagens em paisagem ocupam a página dupla inteira. Em "Página única", toque na borda esquerda para voltar e no resto da página para avançar.</p>
   </section>
 </main>
 
@@ -1745,7 +1774,7 @@
     const db = await openDB();
     return new Promise((res, rej) => {
       const tx = db.transaction("pages", "readwrite");
-      const req = tx.objectStore("pages").openCursor(IDBKeyRange.bound(`${cap}-`, `${cap}-￿`));
+      const req = tx.objectStore("pages").openCursor(IDBKeyRange.bound(`${cap}-`, `${cap}- `));
       req.onsuccess = () => { const c = req.result; if (c) { c.delete(); c.continue(); } };
       tx.oncomplete = () => res();
       tx.onerror = () => rej(tx.error);
@@ -1875,6 +1904,7 @@
 
   // ---------- LEITOR ----------
   const RD = { vol: null, open: false, spread: 0, busy: false, spreads: [], coverTimer: null, layoutId: 0 };
+  const ZOOM = { z: 1, px: 0, py: 0, drag: null };
   // modo de leitura: "full" = livro completo (página dupla), "single" = uma página por vez.
   // É preferência de quem lê (vale também no modo leitura); sem escolha salva, celular começa em página única.
   const VIEW_LS = "akuNoHanaViewMode";
@@ -1947,14 +1977,17 @@
     el.dataset.key = pg ? pg.key : "";
     if (!pg) { el.classList.add("is-blank"); el.innerHTML = ""; return; }
     el.classList.remove("is-blank");
-    el.innerHTML = `<div class="ph"><span class="ph-cap">Cap. ${pg.cap}</span><span class="ph-pg">${pg.pg}</span><span class="ph-note">sem imagem salva</span></div><div class="folio">${pg.pg} / ${pg.tot}</div>`;
-    getPageURL(pg.key).then(url => {
-      if (url && el.dataset.key === pg.key) {
-        el.innerHTML = `<img src="${url}" alt="Cap. ${pg.cap}, página ${pg.pg}"><div class="folio">${pg.pg} / ${pg.tot}</div>`;
-      }
-    });
+    const folio = `<div class="folio">${pg.pg} / ${pg.tot}</div>`;
+    const put = url => {
+      if (el.dataset.key !== pg.key) return;
+      el.innerHTML = url
+        ? `<img src="${url}" alt="Cap. ${pg.cap}, página ${pg.pg}" draggable="false">${folio}`
+        : `<div class="ph"><span class="ph-cap">Cap. ${pg.cap}</span><span class="ph-pg">${pg.pg}</span><span class="ph-note">sem imagem salva</span></div>${folio}`;
+    };
+    if (urlCache.has(pg.key)) { put(urlCache.get(pg.key)); return; }
+    el.innerHTML = folio; // enquanto carrega: só o número, sem o aviso de imagem ausente
+    getPageURL(pg.key).then(put);
   }
-
   function setCoverArt() {
     const v = RD.vol;
     if (v === null) return;
@@ -1966,8 +1999,14 @@
     });
   }
 
+  const HINT_LTR = 'Setas do teclado viram páginas (→ avança, ← volta). A tecla Z liga o zoom; com zoom, arraste a página ou use a roda e a pinça. Clique na página da direita para avançar e na da esquerda para voltar. Imagens em paisagem ocupam a página dupla inteira. Em "Página única", toque na borda esquerda para voltar e no resto da página para avançar.';
+  const HINT_RTL = 'Setas do teclado viram páginas (← avança, → volta). A tecla Z liga o zoom; com zoom, arraste a página ou use a roda e a pinça. Clique na página da esquerda para avançar e na da direita para voltar. Imagens em paisagem ocupam a página dupla inteira. Em "Página única", toque na borda direita para voltar e no resto da página para avançar.';
   function renderReader() {
     if (RD.vol === null) return;
+    $("btnNextPg").parentElement.classList.toggle("rtl", !!S.rtl);
+    setText("btnNextPg", S.rtl ? "← Próxima" : "Próxima →");
+    setText("btnPrevPg", S.rtl ? "Anterior →" : "← Anterior");
+    setText("readerHint", S.rtl ? HINT_RTL : HINT_LTR);
     const n = RD.spreads.length;
     const total = RD.spreads.reduce((s, sp) => s + (sp.a ? 1 : 0) + (sp.b ? 1 : 0), 0);
     $("readerEmpty").hidden = n > 0;
@@ -2005,24 +2044,33 @@
 
   function turnLeaf(dir, frontPg, backPg, done) {
     RD.busy = true;
-    const leaf = $("leaf");
+    const leaf = $("leaf"), shade = $("leafShade");
     fillPage($("leafFront"), frontPg);
     fillPage($("leafBack"), backPg);
-    leaf.className = "leaf " + (dir > 0 ? "from-right" : "from-left");
+    const right = dir > 0;
+    leaf.className = "leaf " + (right ? "from-right" : "from-left");
     leaf.style.display = "block";
-    void leaf.offsetWidth;
-    leaf.classList.add("turning");
+    const end = right ? -180 : 180, mid = right ? -90 : 90;
+    const DUR = 760;
+    const anim = leaf.animate([
+      { transform: "rotateY(0deg) translateZ(0px)" },
+      { transform: `rotateY(${mid}deg) translateZ(24px)`, offset: 0.5 },
+      { transform: `rotateY(${end}deg) translateZ(0px)` }
+    ], { duration: DUR, easing: "cubic-bezier(.45,.05,.25,1)", fill: "forwards" });
+    const sh = shade.animate([{ opacity: 0 }, { opacity: 0.45, offset: 0.5 }, { opacity: 0 }], { duration: DUR, easing: "ease-in-out" });
     let finished = false;
     const finish = () => {
       if (finished) return;
       finished = true;
       done();
+      anim.cancel();
+      sh.cancel();
       leaf.style.display = "none";
       leaf.className = "leaf";
       RD.busy = false;
     };
-    leaf.addEventListener("transitionend", finish, { once: true });
-    setTimeout(finish, 950);
+    anim.onfinish = finish;
+    setTimeout(finish, DUR + 300); // segurança: nunca deixa o leitor travado
   }
   // mostra a página ou a dupla nova por baixo (sem as imagens antigas)
   function paintSpread(sp) {
@@ -2060,7 +2108,7 @@
     scene.appendChild(seam);
     book.appendChild(scene);
     paintSpread(RD.spreads[target]);
-    const opts = { duration: 640, easing: "cubic-bezier(.55, 0, .25, 1)", fill: "forwards" };
+    const opts = { duration: 720, easing: "cubic-bezier(.45, .05, .25, 1)", fill: "forwards" };
     halves[0].animate([
       { transform: "translateX(0) rotateY(0deg)", opacity: 1 },
       { transform: "translateX(-38%) rotateY(18deg)", opacity: 0 }
@@ -2073,16 +2121,35 @@
     setTimeout(() => { scene.remove(); done(); }, 660);
   }
   function turnTo(target, dir, far) {
+    resetZoom();
     const cur = sides(RD.spreads[RD.spread]);
     const nxt = sides(RD.spreads[target]);
     const finish = () => { RD.spread = target; renderReader(); };
     if (VIEW.single) {
-      // página única: sem folha virando; a nova página desliza e aparece
-      finish();
-      if (!reduceMotion()) {
-        const d = (S.rtl ? -1 : 1) * (dir || 1) * (far ? 0 : 1);
-        $("pR").animate([{ opacity: 0, transform: `translateX(${d * 28}px)` }, { opacity: 1, transform: "none" }], { duration: 220, easing: "ease-out" });
-      }
+      // página única: a atual sai para onde o fluxo da leitura vai e a nova entra pelo lado oposto
+      if (reduceMotion()) { finish(); return; }
+      RD.busy = true;
+      const pr = $("pR");
+      const f = (S.rtl ? 1 : -1) * (dir > 0 ? 1 : -1); // +1 = a página sai para a direita (lado oposto ao botão Próxima)
+      const out = pr.animate([
+        { opacity: 1, transform: "translateX(0) rotateY(0deg) scale(1)" },
+        { opacity: 0, transform: `translateX(${f * 52}px) rotateY(${f * 14}deg) scale(.965)` }
+      ], { duration: 200, easing: "cubic-bezier(.5,0,.9,.4)", fill: "forwards" });
+      let went = false;
+      const enter = () => {
+        if (went) return;
+        went = true;
+        out.cancel();
+        finish();
+        const inn = pr.animate([
+          { opacity: 0, transform: `translateX(${-f * 52}px) rotateY(${-f * 14}deg) scale(.965)` },
+          { opacity: 1, transform: "translateX(0) rotateY(0deg) scale(1)" }
+        ], { duration: 380, easing: "cubic-bezier(.2,.7,.2,1)" });
+        inn.onfinish = () => { RD.busy = false; };
+        setTimeout(() => { RD.busy = false; }, 600);
+      };
+      out.onfinish = enter;
+      setTimeout(enter, 260);
       return;
     }
     if (far || cur.wide || nxt.wide) {
@@ -2091,14 +2158,18 @@
       return;
     }
     // a página que fica por baixo da folha já é a próxima: ela aparece quando a folha levanta
-    // avançar sempre vira a folha da direita para a esquerda; voltar, a da esquerda para a direita.
-    // O que muda com a direção é o conteúdo de cada lado (sides), não o gesto.
-    if (dir > 0) {
-      fillPage($("pR"), nxt.R);
-      turnLeaf(1, cur.R, nxt.L, finish);
-    } else {
+    // a folha sai do lado do botão Próxima e vai para o outro lado; voltar faz o caminho inverso
+    if (!S.rtl) {
+      // Próxima à direita: a folha da direita vai para a esquerda
+      if (dir > 0) { fillPage($("pR"), nxt.R); turnLeaf(1, cur.R, nxt.L, finish); }
+      else { fillPage($("pL"), nxt.L); turnLeaf(-1, cur.L, nxt.R, finish); }
+    } else if (dir > 0) {
+      // Próxima à esquerda: a folha da esquerda vai para a direita
       fillPage($("pL"), nxt.L);
       turnLeaf(-1, cur.L, nxt.R, finish);
+    } else {
+      fillPage($("pR"), nxt.R);
+      turnLeaf(1, cur.R, nxt.L, finish);
     }
   }
   function nextPage() {
@@ -2153,6 +2224,7 @@
     turnTo(i, i > RD.spread ? 1 : -1, Math.abs(i - RD.spread) > 1);
   }
   function openVolume(v) {
+    resetZoom();
     RD.vol = v;
     RD.spread = 0;
     RD.open = false;
@@ -2475,16 +2547,130 @@
   on("cover", "click", () => { if (!RD.open) openBook(); });
   on("btnDir", "click", () => { S.rtl = !S.rtl; saveState(); renderReader(); });
   on("readerChap", "change", e => { const c = parseInt(e.target.value, 10); if (c) jumpToCap(c); });
-  $("pL").parentElement.addEventListener("click", () => { if (RD.open) prevPage(); });
+  $("pL").parentElement.addEventListener("click", () => { if (!RD.open || ZOOM.z > 1) return; if (S.rtl) nextPage(); else prevPage(); });
   $("pR").parentElement.addEventListener("click", e => {
-    if (!RD.open) return;
+    if (!RD.open || ZOOM.z > 1) return;
     if (VIEW.single) {
-      const r = e.currentTarget.getBoundingClientRect();
-      if (e.clientX - r.left < r.width * 0.33) prevPage(); else nextPage();
+      const r = e.currentTarget.getBoundingClientRect(), frac = (e.clientX - r.left) / r.width;
+      const back = S.rtl ? frac > 0.67 : frac < 0.33;
+      if (back) prevPage(); else nextPage();
       return;
     }
-    nextPage();
+    if (S.rtl) prevPage(); else nextPage();
   });
+  // ---------- zoom livre (roda do mouse e Ctrl+roda no PC; pinça no celular) e arraste ----------
+  const ZMIN = 1, ZMAX = 4;
+  const PTS = new Map();   // ponteiros ativos sobre o palco
+  let pinch = null;        // { d0, z0 } enquanto dois dedos estão na tela
+  function zoomLimits() {
+    const bz = $("bookZoom"), W = bz.offsetWidth, H = bz.offsetHeight;
+    return { x: (ZOOM.z - 1) * W / 2, y: (ZOOM.z - 1) * H / 2 };
+  }
+  function clampPan() {
+    const lim = zoomLimits();
+    ZOOM.px = Math.max(-lim.x, Math.min(lim.x, ZOOM.px));
+    ZOOM.py = Math.max(-lim.y, Math.min(lim.y, ZOOM.py));
+  }
+  function applyZoom(live) {
+    const bz = $("bookZoom");
+    clampPan();
+    bz.style.setProperty("--z", String(ZOOM.z));
+    bz.style.setProperty("--px", ZOOM.px + "px");
+    bz.style.setProperty("--py", ZOOM.py + "px");
+    bz.classList.toggle("live", !!live);
+    $("stage").classList.toggle("zoomed", ZOOM.z > 1);
+    setText("btnZoom", ZOOM.z > 1 ? "Sair do zoom" : "Zoom 2×");
+    $("btnZoom").setAttribute("aria-pressed", ZOOM.z > 1 ? "true" : "false");
+  }
+  // muda o zoom mantendo fixo o ponto da tela (fx, fy) que está debaixo do dedo ou do cursor
+  function zoomTo(z1, fx, fy, live) {
+    z1 = Math.max(ZMIN, Math.min(ZMAX, z1));
+    const r = $("bookZoom").getBoundingClientRect();
+    const Ox = r.left + r.width / 2 - ZOOM.px, Oy = r.top + r.height / 2 - ZOOM.py; // centro do zoom, sem o deslocamento
+    const gx = fx - Ox, gy = fy - Oy;
+    const xr = (gx - ZOOM.px) / ZOOM.z, yr = (gy - ZOOM.py) / ZOOM.z;
+    ZOOM.px = gx - z1 * xr;
+    ZOOM.py = gy - z1 * yr;
+    ZOOM.z = z1;
+    applyZoom(live);
+  }
+  function setZoom(on) { ZOOM.z = on ? 2 : 1; ZOOM.px = 0; ZOOM.py = 0; applyZoom(false); }
+  function resetZoom() { if (ZOOM.z !== 1 || ZOOM.px || ZOOM.py) setZoom(false); }
+  function snapZoom() { if (ZOOM.z < 1.05) setZoom(false); else applyZoom(false); }
+  on("btnZoom", "click", () => setZoom(ZOOM.z <= 1));
+
+  // roda do mouse: para cima aproxima (também com o zoom já aberto); para baixo só afasta quando há zoom
+  $("stage").addEventListener("wheel", e => {
+    if (!(e.ctrlKey || ZOOM.z > 1 || e.deltaY < 0)) return;
+    e.preventDefault();
+    const dy = (e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY);
+    const k = Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0015));
+    zoomTo(ZOOM.z * k, e.clientX, e.clientY, true);
+  }, { passive: false });
+
+  // arrastar o livro com zoom; pinça com dois dedos (também com o mouse não atrapalha)
+  $("stage").addEventListener("dragstart", e => e.preventDefault());
+  $("stage").addEventListener("pointerdown", e => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    PTS.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (PTS.size === 2) {
+      const [p, q] = [...PTS.values()];
+      pinch = { d0: Math.hypot(p.x - q.x, p.y - q.y) || 1, z0: ZOOM.z };
+      ZOOM.drag = null;
+    } else if (PTS.size === 1 && ZOOM.z > 1) {
+      ZOOM.drag = { x: e.clientX, y: e.clientY, px: ZOOM.px, py: ZOOM.py };
+      $("bookZoom").classList.add("dragging");
+    }
+  });
+  document.addEventListener("pointermove", e => {
+    if (!PTS.has(e.pointerId)) return;
+    PTS.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (PTS.size >= 2 && pinch) {
+      const [p, q] = [...PTS.values()];
+      const d = Math.hypot(p.x - q.x, p.y - q.y) || 1;
+      zoomTo(pinch.z0 * d / pinch.d0, (p.x + q.x) / 2, (p.y + q.y) / 2, true);
+      return;
+    }
+    if (ZOOM.drag) {
+      ZOOM.px = ZOOM.drag.px + (e.clientX - ZOOM.drag.x);
+      ZOOM.py = ZOOM.drag.py + (e.clientY - ZOOM.drag.y);
+      applyZoom(true);
+    }
+  });
+  const endPtr = e => {
+    if (!PTS.has(e.pointerId)) return;
+    PTS.delete(e.pointerId);
+    if (PTS.size < 2) pinch = null;
+    if (PTS.size === 1 && ZOOM.z > 1) {
+      // sobrou um dedo depois da pinça: continua arrastando a partir dele
+      const [p] = [...PTS.values()];
+      ZOOM.drag = { x: p.x, y: p.y, px: ZOOM.px, py: ZOOM.py };
+    }
+    if (PTS.size === 0) {
+      ZOOM.drag = null;
+      $("bookZoom").classList.remove("dragging");
+      snapZoom();
+    }
+  };
+  document.addEventListener("pointerup", endPtr);
+  document.addEventListener("pointercancel", endPtr);
+
+  // ---------- tela cheia de leitura ----------
+  function setFullscreen(on) {
+    const area = $("bookArea");
+    area.classList.toggle("fs-reader", on);
+    setText("btnFull", on ? "Sair da tela cheia" : "Tela cheia");
+    try {
+      if (on && area.requestFullscreen) { const p = area.requestFullscreen({ navigationUI: "hide" }); if (p && p.catch) p.catch(() => {}); }
+      else if (!on && document.fullscreenElement && document.exitFullscreen) { const p = document.exitFullscreen(); if (p && p.catch) p.catch(() => {}); }
+    } catch (e) {}
+    applyZoom();
+  }
+  on("btnFull", "click", () => setFullscreen(!$("bookArea").classList.contains("fs-reader")));
+  document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement && $("bookArea").classList.contains("fs-reader")) setFullscreen(false);
+  });
+
   async function setViewMode(single) {
     if (VIEW.single === single) return;
     const sp = RD.spreads[RD.spread];
@@ -2503,8 +2689,10 @@
   document.addEventListener("keydown", e => {
     if ($("bookArea").hidden) return;
     if (e.target && e.target.tagName === "INPUT") return;
-    if (e.key === "ArrowRight") { e.preventDefault(); nextPage(); }
-    if (e.key === "ArrowLeft") { e.preventDefault(); prevPage(); }
+    if (e.key === "ArrowRight") { e.preventDefault(); if (S.rtl) prevPage(); else nextPage(); }
+    if (e.key === "ArrowLeft") { e.preventDefault(); if (S.rtl) nextPage(); else prevPage(); }
+    if (e.key === "z" || e.key === "Z") { setZoom(ZOOM.z <= 1); }
+    if (e.key === "Escape" && $("bookArea").classList.contains("fs-reader") && !document.fullscreenElement) setFullscreen(false);
   });
 
   // páginas
