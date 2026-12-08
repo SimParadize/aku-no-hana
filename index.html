@@ -414,7 +414,7 @@
   /* modo leitura: só a estante e o leitor; o resto fica oculto */
   body.read-only #viewPanel, body.read-only #viewPages { display: none !important; }
   body.read-only .tab:not([data-view="viewShelf"]) { display: none !important; }
-  body.read-only .hdr-actions > button:not(#btnEditor):not(#btnCloudLogin), body.read-only .hdr-actions > .saved:not(#cloudStatus), body.read-only .hdr-actions > input { display: none !important; }
+  body.read-only .hdr-actions > button:not(#btnEditor):not(#btnCloudLogin):not(#btnForceUpload), body.read-only .hdr-actions > .saved:not(#cloudStatus), body.read-only .hdr-actions > input { display: none !important; }
   body.read-only #btnToggleVols, body.read-only #volsPanel, body.read-only #btnDir, body.read-only .vol-card button[data-act="pages"] { display: none !important; }
 </style>
 </head>
@@ -572,6 +572,7 @@
   <div class="hdr-actions">
     <button type="button" class="ghost small" id="btnEditor">Modo editor</button>
     <button type="button" class="ghost small" id="btnCloudLogin" hidden>Entrar com Google</button>
+    <button type="button" class="ghost small" id="btnForceUpload">Enviar imagens</button>
     <button type="button" class="ghost small" id="btnExport">Backup</button>
     <button type="button" class="ghost small" id="btnImport">Restaurar</button>
     <button type="button" class="danger" id="btnReset">Apagar dados</button>
@@ -1664,13 +1665,52 @@
   // números das páginas que têm imagem salva neste capítulo
   async function localPageNums(cap) {
     const db = await openDB();
+    const pre = `${cap}-`;
     return new Promise((res, rej) => {
       const tx = db.transaction("pages", "readonly");
-      const req = tx.objectStore("pages").getAllKeys(IDBKeyRange.bound(`${cap}-`, `${cap}- `));
-      req.onsuccess = () => res(req.result.map(k => Number(String(k).split("-")[1])).filter(n => n > 0).sort((a, b) => a - b));
+      const store = tx.objectStore("pages");
+      const out = [];
+      let req;
+      try {
+        req = store.openCursor(IDBKeyRange.bound(pre, pre + "\uffff"));
+      } catch (e) {
+        req = store.openCursor();
+      }
+      req.onsuccess = () => {
+        const cur = req.result;
+        if (!cur) { res(out.sort((a, b) => a - b)); return; }
+        const k = String(cur.key);
+        if (k.startsWith(pre)) {
+          const n = Number(k.slice(pre.length));
+          if (n > 0) out.push(n);
+        }
+        cur.continue();
+      };
       req.onerror = () => rej(req.error);
     });
   }
+  async function allLocalImageKeys() {
+    const db = await openDB();
+    return new Promise((res, rej) => {
+      const tx = db.transaction("pages", "readonly");
+      const req = tx.objectStore("pages").getAllKeys();
+      req.onsuccess = () => res((req.result || []).map(String));
+      req.onerror = () => rej(req.error);
+    });
+  }
+  async function countLocalImages() {
+    try {
+      const keys = await allLocalImageKeys();
+      return keys.filter(k => /^\d+-\d+$/.test(k)).length;
+    } catch (e) {
+      let n = 0;
+      for (let c = 1; c <= TOTAL; c++) {
+        try { n += (await localPageNums(c)).length; } catch (e2) {}
+      }
+      return n;
+    }
+  }
+
   // páginas do capítulo: as deste aparelho e as que estão na nuvem (outros aparelhos)
   async function presentPages(cap) {
     const local = await localPageNums(cap);
@@ -2453,6 +2493,23 @@
   });
 
   // backup
+  on("btnForceUpload", "click", async () => {
+    if (!CLOUD.synced || !CLOUD.db) {
+      setCloudStatus("Entre com Google antes de enviar as imagens.", "warn");
+      return;
+    }
+    CLOUD.quotaFull = false;
+    CLOUD.uploading = false;
+    setCloudStatus("Reenviando imagens locais…");
+    try {
+      const keys = await allLocalImageKeys();
+      setCloudStatus(`IndexedDB: ${keys.length} arquivo(s). Iniciando envio…`);
+    } catch (e) {
+      setCloudStatus("Não consegui ler as imagens deste navegador.", "warn");
+      return;
+    }
+    await queueUpload();
+  });
   on("btnExport", "click", openExport);
   on("btnCloseExport", "click", () => { $("exportBox").hidden = true; });
   on("exportBox", "click", e => { if (e.target === $("exportBox")) $("exportBox").hidden = true; });
@@ -2661,7 +2718,7 @@
     }
   }
   async function firestoreSaveImage(c, p, blob) {
-    const safe = await maybeCompress(blob, 700 * 1024);
+    const safe = await maybeCompress(blob, 450 * 1024);
     const b64 = await blobToBase64(safe);
     // Firestore doc limit 1 MiB; base64 ~4/3 size
     if (b64.length > 900000) {
@@ -2762,52 +2819,109 @@
     return await ref.getDownloadURL();
   }
   async function uploadPending() {
-    for (let c = 1; c <= TOTAL && !CLOUD.quotaFull; c++) {
-      const nums = await localPageNums(c);
-      let changed = false;
-      try {
-        for (const p of nums) {
-          if (CLOUD.quotaFull) break;
-          if (!CLOUD.pages[c]) CLOUD.pages[c] = {};
-          if (CLOUD.pages[c][p] !== undefined) continue;
-          const blob = await idbGet(`${c}-${p}`);
-          if (!blob) continue;
-          if (CLOUD.storage) {
-            const url = await uploadBlobFirebase(c, p, blob);
-            (CLOUD.pages[c] || (CLOUD.pages[c] = {}))[p] = url;
-          } else if (CLOUD.assets) {
-            const res = await CLOUD.assets.upload(blob, blob.type ? undefined : { type: "image/jpeg" });
-            (CLOUD.pages[c] || (CLOUD.pages[c] = {}))[p] = res.id;
-          } else if (CLOUD.db) {
-            // sem Storage: grava a imagem no Firestore (base64)
-            const token = await firestoreSaveImage(c, p, blob);
-            (CLOUD.pages[c] || (CLOUD.pages[c] = {}))[p] = token;
-          } else continue;
-          changed = true;
-          setCloudStatus(`Enviando páginas… ${cloudPageCount()} na nuvem`);
-        }
-      } catch (e) {
-        console.warn("upload", e);
-        const code = e && (e.code || e.message || "");
-        if (code === "image_too_large") {
-          setCloudStatus("Alguma página ficou grande demais pro Firestore. Tente uma versão menor da imagem.", "warn");
-        } else if (String(code).includes("quota") || code === "quota_or_state") {
-          CLOUD.quotaFull = true;
-          setCloudStatus(`Armazenamento da nuvem cheio: ${cloudPageCount()} págs. enviadas. O resto fica neste aparelho.`, "warn");
-        } else if (String(code).includes("unauthorized") || String(code).includes("permission")) {
-          setCloudStatus("Sem permissão no Firestore. Ajuste as regras de segurança.", "warn");
-          scheduleRetry();
-        } else {
-          setCloudStatus("Não enviei algumas páginas agora. Tento de novo em instantes.", "warn");
-          scheduleRetry();
-        }
-      } finally {
-        if (changed) await cloudSavePages(c);
+    let uploaded = 0;
+    let failed = 0;
+    let lastErr = null;
+
+    // monta lista (cap, page) a partir do IndexedDB inteiro
+    let jobs = [];
+    try {
+      const keys = await allLocalImageKeys();
+      for (const k of keys) {
+        const m = String(k).match(/^(\d+)-(\d+)$/);
+        if (!m) continue;
+        const c = Number(m[1]), p = Number(m[2]);
+        if (!CLOUD.pages[c]) CLOUD.pages[c] = {};
+        if (CLOUD.pages[c][p] !== undefined || CLOUD.pages[c][String(p)] !== undefined) continue;
+        jobs.push({ c, p, key: k });
       }
-      if (CLOUD.quotaFull) return;
+    } catch (e) {
+      console.warn("list idb", e);
     }
-    if (!CLOUD.quotaFull) setCloudStatus(`Sincronizado às ${horaAgora()} · ${cloudPageCount()} págs. na nuvem`);
+
+    // fallback pelo progresso (done)
+    if (jobs.length === 0) {
+      for (let c = 1; c <= TOTAL; c++) {
+        const maxP = Math.max(S.done[c - 1] || 0, S.chapterPages[c - 1] || 0);
+        if (!CLOUD.pages[c]) CLOUD.pages[c] = {};
+        for (let p = 1; p <= maxP; p++) {
+          if (CLOUD.pages[c][p] !== undefined || CLOUD.pages[c][String(p)] !== undefined) continue;
+          const blob = await idbGet(`${c}-${p}`);
+          if (blob) jobs.push({ c, p, key: `${c}-${p}` });
+        }
+      }
+    }
+
+    const localTotal = await countLocalImages();
+    if (jobs.length === 0) {
+      setCloudStatus(
+        `Sincronizado às ${horaAgora()} · ${cloudPageCount()} na nuvem · ${localTotal} neste aparelho` +
+        (localTotal === 0 && totalDone() > 0 ? " · (progresso sem arquivos de imagem neste browser)" : ""),
+        localTotal === 0 && totalDone() > 0 ? "warn" : ""
+      );
+      return;
+    }
+
+    setCloudStatus(`Enviando 0/${jobs.length} imagens… (${localTotal} locais)`);
+
+    const touched = new Set();
+    for (const job of jobs) {
+      if (CLOUD.quotaFull) break;
+      const { c, p, key } = job;
+      if (!CLOUD.pages[c]) CLOUD.pages[c] = {};
+      if (CLOUD.pages[c][p] !== undefined || CLOUD.pages[c][String(p)] !== undefined) continue;
+      const blob = await idbGet(key);
+      if (!blob) { failed++; continue; }
+      try {
+        if (CLOUD.storage) {
+          CLOUD.pages[c][p] = await uploadBlobFirebase(c, p, blob);
+        } else if (CLOUD.assets) {
+          const res = await CLOUD.assets.upload(blob, blob.type ? undefined : { type: "image/jpeg" });
+          CLOUD.pages[c][p] = res.id;
+        } else if (CLOUD.db) {
+          CLOUD.pages[c][p] = await firestoreSaveImage(c, p, blob);
+        } else {
+          throw new Error("sem backend de imagens");
+        }
+        uploaded++;
+        touched.add(c);
+        setCloudStatus(`Enviando ${uploaded}/${jobs.length}… · ${cloudPageCount()} na nuvem`);
+      } catch (e) {
+        failed++;
+        lastErr = e;
+        console.warn("upload", c, p, e);
+        const code = String((e && (e.code || e.message)) || e || "");
+        if (/permission|Permission|unauthorized|PERMISSION/i.test(code)) {
+          setCloudStatus("Sem permissão no Firestore para imagens. Publique as regras (data/users/{uid}/**).", "warn");
+          break;
+        }
+        if (/quota/i.test(code)) {
+          CLOUD.quotaFull = true;
+          setCloudStatus(`Cota cheia após ${uploaded} págs.`, "warn");
+          break;
+        }
+        if (code === "image_too_large" || /too.?large|exceeds/i.test(code)) {
+          setCloudStatus(`Cap. ${c} p.${p} grande demais para o Firestore.`, "warn");
+        }
+      }
+    }
+
+    for (const c of touched) {
+      try { await cloudSavePages(c); } catch (e) { console.warn("cloudSavePages", e); }
+    }
+
+    if (uploaded === 0 && failed > 0) {
+      const msg = lastErr && (lastErr.message || lastErr.code) ? String(lastErr.message || lastErr.code) : "erro";
+      setCloudStatus(`Falha ao enviar imagens: ${msg} · ${jobs.length} pendentes`, "warn");
+      scheduleRetry();
+    } else if (failed > 0) {
+      setCloudStatus(`Enviadas ${uploaded}, falharam ${failed} · ${cloudPageCount()} na nuvem`, "warn");
+      scheduleRetry();
+    } else {
+      setCloudStatus(`Sincronizado às ${horaAgora()} · ${cloudPageCount()} págs. na nuvem`);
+    }
   }
+
   // adota o progresso que veio da nuvem (outro aparelho)
   function adoptProgress(raw) {
     CLOUD.lastRemoteJSON = JSON.stringify(raw);
@@ -2859,7 +2973,12 @@
     if (CLOUD.synced) {
       if (hasImageBackend()) {
         queueUpload();
-        if (!busy && !CLOUD.uploading) setCloudStatus(`Sincronizado às ${horaAgora()} · ${cloudPageCount()} págs. na nuvem`);
+        // não sobrescreve status de envio/erro enquanto sobe
+        if (!busy && !CLOUD.uploading && cloudPageCount() > 0) {
+          setCloudStatus(`Sincronizado às ${horaAgora()} · ${cloudPageCount()} págs. na nuvem`);
+        } else if (!busy && !CLOUD.uploading && cloudPageCount() === 0) {
+          // deixa o uploadPending atualizar o status (ele conta pendentes locais)
+        }
       } else {
         setCloudStatus("Progresso sincronizado · imagens só neste aparelho", "warn");
       }
