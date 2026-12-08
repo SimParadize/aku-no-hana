@@ -2091,17 +2091,9 @@
       return;
     }
     // a página que fica por baixo da folha já é a próxima: ela aparece quando a folha levanta
-    if (!S.rtl) {
-      // esquerda → direita: avançar vira a folha da esquerda para a direita; voltar faz o caminho inverso
-      if (dir > 0) {
-        fillPage($("pL"), nxt.L);
-        turnLeaf(-1, cur.L, nxt.R, finish);
-      } else {
-        fillPage($("pR"), nxt.R);
-        turnLeaf(1, cur.R, nxt.L, finish);
-      }
-    } else if (dir > 0) {
-      // direita → esquerda: avançar vira a folha da direita para a esquerda
+    // avançar sempre vira a folha da direita para a esquerda; voltar, a da esquerda para a direita.
+    // O que muda com a direção é o conteúdo de cada lado (sides), não o gesto.
+    if (dir > 0) {
       fillPage($("pR"), nxt.R);
       turnLeaf(1, cur.R, nxt.L, finish);
     } else {
