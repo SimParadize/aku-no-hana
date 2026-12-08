@@ -414,8 +414,15 @@
   /* modo leitura: só a estante e o leitor; o resto fica oculto */
   body.read-only #viewPanel, body.read-only #viewPages { display: none !important; }
   body.read-only .tab:not([data-view="viewShelf"]) { display: none !important; }
-  body.read-only .hdr-actions > button:not(#btnEditor):not(#btnCloudLogin):not(#btnForceUpload):not(#btnCloudCheck), body.read-only .hdr-actions > .saved:not(#cloudStatus), body.read-only .hdr-actions > input { display: none !important; }
+  body.read-only .hdr-actions > button:not(#btnEditor), body.read-only .hdr-actions > .saved, body.read-only .hdr-actions > input { display: none !important; }
   body.read-only #btnToggleVols, body.read-only #volsPanel, body.read-only #btnDir, body.read-only .vol-card button[data-act="pages"] { display: none !important; }
+
+  /* publicação */
+  .pub-bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+  .pub-bar > i { display: block; height: 100%; width: 0; background: var(--blood-hi); transition: width .2s; }
+  .pub-help { font-size: .76rem; color: var(--mute); line-height: 1.55; margin: 0; }
+  .pub-help code { color: var(--bone); }
+  .modal-card input[type="text"], .modal-card input[type="password"] { width: 100%; box-sizing: border-box; }
 </style>
 </head>
 <body class="read-only">
@@ -571,15 +578,11 @@
   </nav>
   <div class="hdr-actions">
     <button type="button" class="ghost small" id="btnEditor">Modo editor</button>
-    <button type="button" class="ghost small" id="btnCloudLogin" hidden>Entrar com Google</button>
-    <button type="button" class="ghost small" id="btnForceUpload">Enviar imagens</button>
-    <button type="button" class="ghost small" id="btnCloudCheck">Buscar na nuvem</button>
     <button type="button" class="ghost small" id="btnExport">Backup</button>
     <button type="button" class="ghost small" id="btnImport">Restaurar</button>
     <button type="button" class="danger" id="btnReset">Apagar dados</button>
     <input type="file" id="fileImport" accept=".json,application/json" hidden />
     <span class="saved" id="lastSaved">—</span>
-    <span class="saved" id="cloudStatus">Conectando à nuvem…</span>
   </div>
 </header>
 
@@ -963,18 +966,15 @@
       </div>
     </div>
     <p class="hint">Remover uma página diminui o total do capítulo e renumera as seguintes. A contagem de dias já registrada não muda. Para remover, toque em "Remover" e depois em "Confirmar".</p>
+    <div class="actions">
+      <button type="button" id="btnPubVol">Publicar este volume</button>
+      <button type="button" class="ghost" id="btnPubAll">Publicar tudo</button>
+      <button type="button" class="ghost" id="btnPubCfg">Configurar publicação</button>
+    </div>
+    <p class="hint">Publicar envia as imagens deste navegador para o seu repositório no GitHub. Depois disso o site mostra os capítulos em qualquer aparelho. Só o que mudou é enviado.</p>
     <div class="stack-sm" id="pgChapters"></div>
   </section>
 </main>
-
-<!-- Diagnóstico da nuvem -->
-<div class="modal" id="diagBox" hidden>
-  <div class="modal-card">
-    <h2>Busca na nuvem</h2>
-    <pre id="diagText" style="white-space:pre-wrap;color:var(--bone);font-size:.85rem;margin:0;font-family:var(--sans)"></pre>
-    <div class="actions"><button type="button" class="ghost" id="btnCloseDiag">Fechar</button></div>
-  </div>
-</div>
 
 <!-- Backup -->
 <div class="modal" id="exportBox" hidden>
@@ -1002,12 +1002,59 @@
     </div>
   </div>
 </div>
+<div class="modal" id="pubBox" hidden>
+  <div class="modal-card">
+    <h2>Publicar no site</h2>
+    <p class="hint" id="pubScope"></p>
+    <div class="msg" id="pubMsg"></div>
+    <div class="pub-bar"><i id="pubFill"></i></div>
+    <div class="actions">
+      <button type="button" id="btnPubGo" hidden>Publicar</button>
+      <button type="button" class="ghost" id="btnPubSetup">Configurar</button>
+      <button type="button" class="ghost" id="btnPubClose">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="pubCfgBox" hidden>
+  <div class="modal-card">
+    <h2>Configurar publicação</h2>
+    <p class="hint">Vale só para este aparelho. O token fica guardado neste navegador e não vai para o site.</p>
+    <div class="field"><label for="cfgRepo">Repositório (usuario/repositorio)</label><input type="text" id="cfgRepo" placeholder="usuario/repositorio" autocomplete="off" autocapitalize="off" spellcheck="false" /></div>
+    <div class="field"><label for="cfgToken">Token do GitHub</label><input type="password" id="cfgToken" autocomplete="off" /></div>
+    <details>
+      <summary>Avançado</summary>
+      <div class="field" style="margin-top:10px"><label for="cfgBranch">Branch (vazio = a padrão do repositório)</label><input type="text" id="cfgBranch" autocomplete="off" autocapitalize="off" spellcheck="false" /></div>
+      <div class="field" style="margin-top:10px"><label for="cfgSub">Pasta do site (só se este HTML não estiver na raiz do repositório)</label><input type="text" id="cfgSub" placeholder="ex.: site" autocomplete="off" autocapitalize="off" spellcheck="false" /></div>
+    </details>
+    <p class="pub-help">Para criar o token: abra <code>github.com/settings/personal-access-tokens/new</code>, em <em>Repository access</em> escolha <em>Only select repositories</em> e marque o repositório do site; em <em>Permissions → Repository permissions</em> coloque <em>Contents: Read and write</em>.</p>
+    <div class="msg" id="cfgMsg"></div>
+    <div class="actions">
+      <button type="button" id="btnCfgSave">Salvar e testar</button>
+      <button type="button" class="ghost" id="btnCfgClose">Fechar</button>
+    </div>
+  </div>
+</div>
 <div class="toast" id="toast" role="status"></div>
 <input type="file" id="pageFile" accept="image/*" hidden />
 <input type="file" id="addFiles" accept="image/*" multiple hidden />
 
 <script>
 (function () {
+  // ===== CONFIGURAÇÃO DA PUBLICAÇÃO =====
+  // Normalmente você não precisa mexer aqui: o repositório é descoberto pelo endereço do site
+  // (usuario.github.io/repositorio) e o resto se ajusta em "Configurar publicação" no modo editor.
+  const PUB = {
+    repo: "",        // "usuario/repositorio". Vazio = descobrir pelo endereço do site
+    branch: "",      // vazio = branch padrão do repositório
+    pasta: "paginas",// pasta, ao lado deste HTML, onde ficam as imagens e o manifesto
+    subpasta: ""     // só se este HTML NÃO estiver na raiz do repositório. Ex.: "site"
+  };
+  // páginas publicadas (lidas do manifesto) e marcador de "mostrando o publicado"
+  const REMOTE = { ok: false, files: {}, wide: new Set(), state: null };
+  let remoteView = false;
+  // ======================================
+
   const DEFAULT_CHAPTER_PAGES = [
     43, 32, 32, 32,
     33, 33, 33, 32, 32,
@@ -1084,8 +1131,7 @@
   function defaultState() {
     return {
       done: Array(TOTAL).fill(0), chapterPages: [...DEFAULT_CHAPTER_PAGES], volEnds: [...DEFAULT_VOL_ENDS],
-      minutosPorPag: 8, offPeriods: [], goals: [], plans: [], log: {}, rtl: false, readDirV2: true,
-      tomb: { goals: [], plans: [], offPeriods: [] }
+      minutosPorPag: 8, offPeriods: [], goals: [], plans: [], log: {}, rtl: false, readDirV2: true
     };
   }
   let S = defaultState();
@@ -1107,8 +1153,7 @@
     if (!Array.isArray(out.offPeriods)) out.offPeriods = [];
     if (!Array.isArray(out.plans)) out.plans = [];
     if (!Array.isArray(out.goals)) out.goals = [];
-    if (!out.tomb || typeof out.tomb !== "object") out.tomb = { goals: [], plans: [], offPeriods: [] };
-    for (const k of ["goals", "plans", "offPeriods"]) if (!Array.isArray(out.tomb[k])) out.tomb[k] = [];
+    delete out.tomb;
     out.minutosPorPag = Number(out.minutosPorPag) > 0 ? Number(out.minutosPorPag) : 8;
     if (!out.readDirV2) { out.rtl = false; out.readDirV2 = true; }
     return out;
@@ -1145,11 +1190,11 @@
 
   let lastSavedTxt = "";
   function saveState() {
+    if (remoteView) return; // mostrando o publicado: não sobrescreve o estado local do editor
     const ok = lsSet(KEY, JSON.stringify(S));
     const t = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
     setText("lastSaved", ok ? `Salvo às ${t}` : `Não salvou neste navegador · ${t}`);
     lastSavedTxt = t;
-    cloudSaveProgress();
   }
 
   // ---------- registros (só entram por importação) ----------
@@ -1699,109 +1744,35 @@
       req.onerror = () => rej(req.error);
     });
   }
-  async function allLocalImageKeys() {
-    const db = await openDB();
-    return new Promise((res, rej) => {
-      const tx = db.transaction("pages", "readonly");
-      const req = tx.objectStore("pages").getAllKeys();
-      req.onsuccess = () => res((req.result || []).map(String));
-      req.onerror = () => rej(req.error);
-    });
-  }
-  async function countLocalImages() {
-    try {
-      const keys = await allLocalImageKeys();
-      return keys.filter(k => /^\d+-\d+$/.test(k)).length;
-    } catch (e) {
-      let n = 0;
-      for (let c = 1; c <= TOTAL; c++) {
-        try { n += (await localPageNums(c)).length; } catch (e2) {}
-      }
-      return n;
-    }
-  }
 
-  // páginas do capítulo: as deste aparelho e as que estão na nuvem (outros aparelhos)
+  // páginas do capítulo que têm imagem salva neste navegador
   async function presentPages(cap) {
-    const local = await localPageNums(cap);
-    const cloud = Object.keys(CLOUD.pages[cap] || {}).map(Number);
-    return [...new Set([...local, ...cloud])].sort((a, b) => a - b);
+    const loc = await localPageNums(cap).catch(() => []);
+    if (isEditor()) return loc;
+    const set = new Set(loc);
+    Object.keys(REMOTE.files).forEach(k => {
+      const [c, p] = k.split("-").map(Number);
+      if (c === cap) set.add(p);
+    });
+    return [...set].sort((a, b) => a - b);
   }
 
   // ---------- cache de imagens e de largura ----------
   const urlCache = new Map();
+  // fora do modo editor, páginas que não estão neste navegador vêm do site publicado
+  function remoteURL(key) {
+    const rel = REMOTE.files[key];
+    return (!isEditor() && rel) ? `${PUB.pasta}/${rel}` : null;
+  }
   function getPageURL(key) {
     if (urlCache.has(key)) return Promise.resolve(urlCache.get(key));
     return idbGet(key)
-      .then(async blob => {
-        if (blob) {
-          const url = URL.createObjectURL(blob);
-          urlCache.set(key, url);
-          return url;
-        }
-        const [c, p] = String(key).split("-").map(Number);
-        const ref = (CLOUD.pages[c] || {})[p];
-        if (!ref) { urlCache.set(key, null); return null; }
-
-        // Firestore base64: "fs:cap-page" (dados em doc separado)
-        if (typeof ref === "string" && ref.startsWith("fs:")) {
-          try {
-            const b = await firestoreLoadImage(ref.slice(3));
-            if (b) {
-              await idbPut(key, b);
-              const url = URL.createObjectURL(b);
-              urlCache.set(key, url);
-              return url;
-            }
-          } catch (e) { console.warn("fs load", e); }
-          urlCache.set(key, null);
-          return null;
-        }
-
-        // Firebase Storage download URL
-        if (typeof ref === "string" && ref.startsWith("http")) {
-          try {
-            const res = await fetch(ref);
-            if (res.ok) {
-              const b = await res.blob();
-              await idbPut(key, b);
-              const url = URL.createObjectURL(b);
-              urlCache.set(key, url);
-              return url;
-            }
-          } catch (e) {}
-          urlCache.set(key, ref);
-          return ref;
-        }
-
-        if (typeof ref === "string" && ref.startsWith("gs:") && CLOUD.storage) {
-          try {
-            const url = await storageGetURL(ref.slice(3));
-            if (url) {
-              try {
-                const res = await fetch(url);
-                if (res.ok) {
-                  const b = await res.blob();
-                  await idbPut(key, b);
-                  const u = URL.createObjectURL(b);
-                  urlCache.set(key, u);
-                  return u;
-                }
-              } catch (e) {}
-              urlCache.set(key, url);
-              return url;
-            }
-          } catch (e) {}
-          urlCache.set(key, null);
-          return null;
-        }
-
-        // legado Claude assets
-        const url = "/_blob/" + ref;
+      .catch(() => null)
+      .then(blob => {
+        const url = blob ? URL.createObjectURL(blob) : remoteURL(key);
         urlCache.set(key, url);
         return url;
-      })
-      .catch(() => null);
+      });
   }
   function dimMap() { try { return JSON.parse(lsGet(DIMKEY) || "{}") || {}; } catch (e) { return {}; } }
   function dimClearCap(cap) {
@@ -1869,12 +1840,14 @@
     const r = volRange(RD.vol);
     const pages = [];
     for (let c = r.start; c <= r.end; c++) {
+      const loc = new Set(await localPageNums(c).catch(() => []));
       const nums = await presentPages(c);
-      for (const p of nums) pages.push({ cap: c, pg: p, key: `${c}-${p}`, tot: S.chapterPages[c - 1], idx: pages.length + 1, wide: false });
+      for (const p of nums) pages.push({ cap: c, pg: p, key: `${c}-${p}`, tot: S.chapterPages[c - 1], idx: pages.length + 1, wide: false, remote: !loc.has(p) });
     }
     const m = dimMap();
     let changed = false;
     for (const pg of pages) {
+      if (pg.remote) { pg.wide = REMOTE.wide.has(pg.key); continue; }
       if (typeof m[pg.key] !== "boolean") {
         m[pg.key] = false;
         changed = true;
@@ -2149,7 +2122,7 @@
       const sec = document.createElement("div");
       sec.className = "pg-chap";
       sec.innerHTML = `<div class="pg-chap-head"><strong>Cap. ${c} · ${d}/${T} importadas</strong>
-        <div class="actions"><button type="button" class="ghost small" data-act="add" data-cap="${c}">+ Adicionar imagens ao fim</button></div></div>
+        <div class="actions"><button type="button" class="ghost small" data-act="add" data-cap="${c}">+ Adicionar imagens ao fim</button><button type="button" class="ghost small" data-act="publish" data-cap="${c}">Publicar cap.</button></div></div>
         <div class="thumbs"></div>`;
       const grid = sec.querySelector(".thumbs");
       for (let p = 1; p <= T; p++) {
@@ -2181,7 +2154,6 @@
       arr.splice(p - 1, 1);
       await idbSaveChapter(c, arr);
       dimClearCap(c);
-      cloudRemovePage(c, p);
       S.chapterPages[idx] = T - 1;
       S.done[idx] = Math.min((await presentPages(c)).length, T - 1);
       urlCache.clear();
@@ -2199,7 +2171,6 @@
   function restoreFromText(txt) {
     try {
       S = mergeInto(JSON.parse(txt));
-      CLOUD.fresh = true;
       renderChapterTable();
       updateAll();
       toast("Backup restaurado.", "ok");
@@ -2270,7 +2241,6 @@
         const p = start + i;
         if (!antes.has(p)) novas++;
         await idbPut(`${cap}-${p}`, files[i]);
-        cloudForgetPage(cap, p);
       }
       const maxP = start + files.length - 1;
       if (maxP > S.chapterPages[idx]) S.chapterPages[idx] = maxP;
@@ -2278,7 +2248,6 @@
       urlCache.clear();
       const total = (await presentPages(cap)).length;
       const d = setDone(idx, total, iso);
-      queueUpload();
       pendingFiles = null;
       $("impFiles").value = "";
       $("btnImpPags").disabled = true;
@@ -2316,10 +2285,8 @@
     try {
       await idbClearChapter(cap);
       dimClearCap(cap);
-      cloudForgetCap(cap);
       for (let i = 0; i < count; i++) await idbPut(`${cap}-${i + 1}`, files[i]);
       urlCache.clear();
-      queueUpload();
     } catch (err) { saved = false; }
     pendingFolder = null;
     $("folderInput").value = "";
@@ -2374,15 +2341,14 @@
     if (!b) return;
     const id = Number(b.dataset.del);
     S.offPeriods = S.offPeriods.filter(p => p.id !== id);
-    S.tomb.offPeriods.push(id);
     updateAll();
   });
   on("planList", "click", e => {
     const b = e.target.closest("button[data-del]");
     if (!b) return;
     const id = Number(b.dataset.del);
-    if (b.dataset.kind === "goal") { S.goals = S.goals.filter(g => g.id !== id); S.tomb.goals.push(id); }
-    else { S.plans = S.plans.filter(p => p.id !== id); S.tomb.plans.push(id); }
+    if (b.dataset.kind === "goal") S.goals = S.goals.filter(g => g.id !== id);
+    else S.plans = S.plans.filter(p => p.id !== id);
     updateAll();
   });
 
@@ -2448,6 +2414,7 @@
     const c = Number(b.dataset.cap), p = Number(b.dataset.pg);
     if (act === "replace") { PG.target = { cap: c, pg: p }; $("pageFile").click(); }
     else if (act === "add") { PG.target = { cap: c }; $("addFiles").click(); }
+    else if (act === "publish") openPublish([c], `Cap. ${c}`);
     else if (act === "remove") {
       if (b.dataset.state !== "confirm") {
         b.dataset.state = "confirm";
@@ -2469,8 +2436,6 @@
       arr[t.pg - 1] = f;
       await idbSaveChapter(t.cap, arr);
       dimClearCap(t.cap);
-      cloudForgetPage(t.cap, t.pg);
-      queueUpload();
       urlCache.clear();
       toast(`Página ${t.pg} do Cap. ${t.cap} trocada`, "ok");
       renderPages();
@@ -2491,7 +2456,6 @@
       arr.push(...files);
       await idbSaveChapter(t.cap, arr);
       dimClearCap(t.cap);
-      queueUpload();
       S.chapterPages[idx] = T + files.length;
       urlCache.clear();
       setDone(idx, (await presentPages(t.cap)).length, todayISO());
@@ -2503,23 +2467,6 @@
   });
 
   // backup
-  on("btnForceUpload", "click", async () => {
-    if (!CLOUD.synced || !CLOUD.db) {
-      setCloudStatus("Entre com Google antes de enviar as imagens.", "warn");
-      return;
-    }
-    CLOUD.quotaFull = false;
-    CLOUD.uploading = false;
-    setCloudStatus("Reenviando imagens locais…");
-    try {
-      const keys = await allLocalImageKeys();
-      setCloudStatus(`IndexedDB: ${keys.length} arquivo(s). Iniciando envio…`);
-    } catch (e) {
-      setCloudStatus("Não consegui ler as imagens deste navegador.", "warn");
-      return;
-    }
-    await queueUpload();
-  });
   on("btnExport", "click", openExport);
   on("btnCloseExport", "click", () => { $("exportBox").hidden = true; });
   on("exportBox", "click", e => { if (e.target === $("exportBox")) $("exportBox").hidden = true; });
@@ -2563,8 +2510,6 @@
       r.onsuccess = r.onerror = r.onblocked = () => res();
     });
     urlCache.clear();
-    Object.keys(CLOUD.pages).forEach(c => cloudForgetCap(Number(c)));
-    CLOUD.fresh = true;
     S = defaultState();
     pendingFiles = null;
     pendingFolder = null;
@@ -2582,560 +2527,6 @@
     updateAll();
     refreshImpStart();
     toast("Dados apagados. Tudo começa do zero.", "ok");
-  }
-
-  // ---------- nuvem: progresso e páginas na conta, iguais em todos os aparelhos ----------
-  // progresso: data/users/<id>/progress. Páginas: data/users/<id>/cap-N, com o id de cada imagem
-  // guardada em assets. Cada aparelho mantém as imagens que importou e lê as demais pela nuvem.
-  const CLOUD = {
-    db: null, assets: null, uid: null, timer: null, retryTimer: null,
-    synced: false, quotaFull: false, uploading: false, uploadAgain: false,
-    pending: 0, chainP: null, fresh: false, started: false,
-    bootJSON: null, lastProgressJSON: null, lastRemoteJSON: null,
-    pages: {}, lastPagesJSON: {}, lastRemotePagesJSON: {}
-  };
-  const CLOUD_ROOT = () => `data/users/${CLOUD.uid}`;
-  const horaAgora = () => new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-  function setCloudStatus(txt, tone) {
-    const el = $("cloudStatus");
-    if (!el) return;
-    // mostra com qual conta este aparelho está: se PC e celular mostrarem contas diferentes, não se enxergam
-    el.textContent = CLOUD.who ? `${txt} · conta ${CLOUD.who}` : txt;
-    el.className = "saved" + (tone ? " " + tone : "");
-  }
-  function cloudPageCount() { return Object.values(CLOUD.pages).reduce((a, m) => a + Object.keys(m || {}).length, 0); }
-  // uma gravação por vez: a fila mantém a ordem e conta as que estão em andamento
-  function cloudQueue(task) {
-    CLOUD.pending++;
-    const p = (CLOUD.chainP || Promise.resolve()).then(task).then(
-      () => { CLOUD.pending--; return true; },
-      e => { CLOUD.pending--; console.warn("nuvem:", e); return false; });
-    CLOUD.chainP = p;
-    return p;
-  }
-  // junta o progresso deste aparelho com o da nuvem: objetivos, dias off e anotações de um e de outro;
-  // exclusões valem para os dois; páginas e dias ficam com o maior valor
-  function mergeList(a, b, dead) {
-    const seen = new Map();
-    [...(a || []), ...(b || [])].forEach(x => { if (!dead.includes(x.id) && !seen.has(x.id)) seen.set(x.id, x); });
-    return [...seen.values()];
-  }
-  function mergeProgress(loc, remRaw) {
-    const rem = mergeInto(JSON.parse(JSON.stringify(remRaw)));
-    const tomb = {};
-    for (const k of ["goals", "plans", "offPeriods"]) tomb[k] = [...new Set([...(loc.tomb[k] || []), ...(rem.tomb[k] || [])])];
-    const out = { ...loc, tomb };
-    out.goals = mergeList(loc.goals, rem.goals, tomb.goals);
-    out.plans = mergeList(loc.plans, rem.plans, tomb.plans);
-    out.offPeriods = mergeList(loc.offPeriods, rem.offPeriods, tomb.offPeriods);
-    const log = {};
-    for (const k of new Set([...Object.keys(loc.log || {}), ...Object.keys(rem.log || {})])) {
-      const caps = {};
-      for (const e of [(loc.log || {})[k], (rem.log || {})[k]]) {
-        if (e && e.caps) for (const [c, n] of Object.entries(e.caps)) caps[c] = Math.max(caps[c] || 0, n);
-      }
-      const n = Object.values(caps).reduce((x, y) => x + y, 0);
-      if (n > 0) log[k] = { n, caps };
-    }
-    out.log = log;
-    out.done = loc.done.map((v, i) => Math.min(loc.chapterPages[i], Math.max(v, rem.done[i] || 0)));
-    return out;
-  }
-  function cloudSaveProgress() {
-    if (!CLOUD.synced || !CLOUD.db) return;
-    const json = JSON.stringify(S);
-    if (json === CLOUD.lastProgressJSON) return;
-    CLOUD.lastProgressJSON = json;
-    const path = `${CLOUD_ROOT()}/progress`;
-    cloudQueue(async () => {
-      if (!CLOUD.fresh) {
-        const snap = await CLOUD.db.doc(path).get();
-        if (snap.exists && snap.data()) S = mergeProgress(S, snap.data());
-      }
-      CLOUD.fresh = false;
-      const body = JSON.parse(JSON.stringify(S));
-      CLOUD.lastProgressJSON = JSON.stringify(S);
-      lsSet(KEY, CLOUD.lastProgressJSON);
-      await CLOUD.db.doc(path).set(body);
-      CLOUD.lastRemoteJSON = JSON.stringify(body);
-    }).then(ok => {
-      if (ok) { setCloudStatus(`Salvo na nuvem às ${horaAgora()}`); updateAll(); }
-      else { CLOUD.lastProgressJSON = null; setCloudStatus("Sem conexão com a nuvem. Tento de novo.", "warn"); }
-    });
-  }
-  function cloudSavePages(c) {
-    if (!CLOUD.synced || !CLOUD.db) return Promise.resolve(false);
-    const json = JSON.stringify(CLOUD.pages[c] || {});
-    if (json === CLOUD.lastPagesJSON[c]) return Promise.resolve(true);
-    CLOUD.lastPagesJSON[c] = json;
-    const body = { pages: JSON.parse(json) };
-    return cloudQueue(() => CLOUD.db.doc(`${CLOUD_ROOT()}/cap-${c}`).set(body)).then(ok => {
-      if (!ok) CLOUD.lastPagesJSON[c] = null;
-      return ok;
-    });
-  }
-  function storagePath(c, p) {
-    return `users/${CLOUD.uid}/pages/${c}-${p}`;
-  }
-  function firestoreImagePath(c, p) {
-    return `imagens/${CLOUD.uid}/fotos/${c}-${p}`;
-  }
-  async function storageGetURL(path) {
-    if (!CLOUD.storage) return null;
-    return CLOUD.storage.ref(path).getDownloadURL();
-  }
-  function blobToBase64(blob) {
-    return new Promise((res, rej) => {
-      const r = new FileReader();
-      r.onload = () => {
-        const s = String(r.result || "");
-        const i = s.indexOf(",");
-        res(i >= 0 ? s.slice(i + 1) : s);
-      };
-      r.onerror = () => rej(r.error);
-      r.readAsDataURL(blob);
-    });
-  }
-  function base64ToBlob(b64, type) {
-    const bin = atob(b64);
-    const arr = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-    return new Blob([arr], { type: type || "image/jpeg" });
-  }
-  // reduz imagem se passar do limite seguro do Firestore (~700 KB de base64)
-  async function maybeCompress(blob, maxBytes) {
-    if (blob.size <= maxBytes) return blob;
-    try {
-      const bmp = await createImageBitmap(blob);
-      let w = bmp.width, h = bmp.height;
-      const scale = Math.min(1, Math.sqrt((maxBytes * 0.55) / blob.size));
-      w = Math.max(1, Math.round(w * scale));
-      h = Math.max(1, Math.round(h * scale));
-      const canvas = document.createElement("canvas");
-      canvas.width = w; canvas.height = h;
-      const ctx = canvas.getContext("2d");
-      ctx.drawImage(bmp, 0, 0, w, h);
-      bmp.close();
-      let q = 0.82;
-      for (let i = 0; i < 6; i++) {
-        const out = await new Promise(r => canvas.toBlob(r, "image/jpeg", q));
-        if (!out) break;
-        if (out.size <= maxBytes || q <= 0.45) return out;
-        q -= 0.1;
-      }
-      return await new Promise(r => canvas.toBlob(r, "image/jpeg", 0.45)) || blob;
-    } catch (e) {
-      return blob;
-    }
-  }
-  async function firestoreSaveImage(c, p, blob) {
-    const safe = await maybeCompress(blob, 200 * 1024);
-    const b64 = await blobToBase64(safe);
-    // Firestore doc limit 1 MiB; base64 ~4/3 size
-    if (b64.length > 900000) {
-      const err = new Error("image_too_large");
-      err.code = "image_too_large";
-      throw err;
-    }
-    const body = {
-      c, p,
-      type: safe.type || "image/jpeg",
-      b64,
-      bytes: safe.size,
-      updatedAt: Date.now()
-    };
-    await CLOUD.db.doc(firestoreImagePath(c, p)).set(body);
-    return `fs:${c}-${p}`;
-  }
-  async function firestoreLoadImage(key) {
-    // key = "cap-page"
-    if (!CLOUD.db) return null;
-    const snap = await CLOUD.db.doc(`imagens/${CLOUD.uid}/fotos/${key}`).get();
-    if (!snap.exists) return null;
-    const d = snap.data() || {};
-    if (!d.b64) return null;
-    return base64ToBlob(d.b64, d.type || "image/jpeg");
-  }
-  async function firestoreDeleteImage(c, p) {
-    if (!CLOUD.db) return;
-    try { await CLOUD.db.doc(firestoreImagePath(c, p)).delete(); } catch (e) {}
-  }
-  async function cloudDeleteAsset(ref) {
-    if (!ref) return;
-    try {
-      if (typeof ref === "string" && ref.startsWith("fs:")) {
-        const [c, p] = ref.slice(3).split("-").map(Number);
-        await firestoreDeleteImage(c, p);
-        return;
-      }
-      if (CLOUD.assets && typeof ref !== "string") {
-        await CLOUD.assets.delete(ref);
-        return;
-      }
-      if (typeof ref === "string" && ref.startsWith("gs:") && CLOUD.storage) {
-        await CLOUD.storage.ref(ref.slice(3)).delete();
-        return;
-      }
-      if (CLOUD.assets) await CLOUD.assets.delete(ref);
-    } catch (e) { console.warn("delete asset", e); }
-  }
-  function cloudForgetPage(c, p) {
-    const map = CLOUD.pages[c];
-    if (!map || map[p] === undefined) return;
-    cloudDeleteAsset(map[p]);
-    if (CLOUD.storage && CLOUD.uid) {
-      CLOUD.storage.ref(storagePath(c, p)).delete().catch(() => {});
-    }
-    firestoreDeleteImage(c, p);
-    delete map[p];
-  }
-  function cloudForgetCap(c) {
-    Object.entries(CLOUD.pages[c] || {}).forEach(([p, id]) => {
-      cloudDeleteAsset(id);
-      if (CLOUD.storage && CLOUD.uid) CLOUD.storage.ref(storagePath(c, Number(p))).delete().catch(() => {});
-      firestoreDeleteImage(c, Number(p));
-    });
-    CLOUD.pages[c] = {};
-    cloudSavePages(c);
-  }
-  function cloudRemovePage(c, p) {
-    const next = {};
-    Object.entries(CLOUD.pages[c] || {}).forEach(([k, id]) => {
-      const n = Number(k);
-      if (n === p) {
-        cloudDeleteAsset(id);
-        if (CLOUD.storage && CLOUD.uid) CLOUD.storage.ref(storagePath(c, n)).delete().catch(() => {});
-        firestoreDeleteImage(c, n);
-      } else next[n > p ? n - 1 : n] = id;
-    });
-    CLOUD.pages[c] = next;
-    cloudSavePages(c);
-  }
-  function scheduleRetry() { clearTimeout(CLOUD.retryTimer); CLOUD.retryTimer = setTimeout(queueUpload, 20000); }
-  // Backend de imagens: Storage (se existir) OU Firestore (sempre que houver db autenticado)
-  // imagens nunca vão para o Firestore: só para o Storage do Firebase (ou para o armazenamento do Claude)
-  function hasImageBackend() { return !!(CLOUD.assets || CLOUD.storage || CLOUD.db); }
-  async function queueUpload() {
-    if (!CLOUD.synced || !hasImageBackend()) return;
-    if (CLOUD.uploading) { CLOUD.uploadAgain = true; return; }
-    CLOUD.uploading = true;
-    try {
-      do { CLOUD.uploadAgain = false; await uploadPending(); } while (CLOUD.uploadAgain && !CLOUD.quotaFull);
-    } finally { CLOUD.uploading = false; }
-  }
-  async function uploadBlobFirebase(c, p, blob) {
-    const path = storagePath(c, p);
-    const ref = CLOUD.storage.ref(path);
-    const meta = { contentType: blob.type || "image/jpeg" };
-    await ref.put(blob, meta);
-    return await ref.getDownloadURL();
-  }
-  async function uploadPending() {
-    let uploaded = 0;
-    let failed = 0;
-    let lastErr = null;
-
-    // monta lista (cap, page) a partir do IndexedDB inteiro
-    let jobs = [];
-    try {
-      const keys = await allLocalImageKeys();
-      for (const k of keys) {
-        const m = String(k).match(/^(\d+)-(\d+)$/);
-        if (!m) continue;
-        const c = Number(m[1]), p = Number(m[2]);
-        if (!CLOUD.pages[c]) CLOUD.pages[c] = {};
-        if (CLOUD.pages[c][p] !== undefined || CLOUD.pages[c][String(p)] !== undefined) continue;
-        jobs.push({ c, p, key: k });
-      }
-    } catch (e) {
-      console.warn("list idb", e);
-    }
-
-    // fallback pelo progresso (done)
-    if (jobs.length === 0) {
-      for (let c = 1; c <= TOTAL; c++) {
-        const maxP = Math.max(S.done[c - 1] || 0, S.chapterPages[c - 1] || 0);
-        if (!CLOUD.pages[c]) CLOUD.pages[c] = {};
-        for (let p = 1; p <= maxP; p++) {
-          if (CLOUD.pages[c][p] !== undefined || CLOUD.pages[c][String(p)] !== undefined) continue;
-          const blob = await idbGet(`${c}-${p}`);
-          if (blob) jobs.push({ c, p, key: `${c}-${p}` });
-        }
-      }
-    }
-
-    const localTotal = await countLocalImages();
-    if (jobs.length === 0) {
-      setCloudStatus(
-        `Sincronizado às ${horaAgora()} · ${cloudPageCount()} na nuvem · ${localTotal} neste aparelho` +
-        (localTotal === 0 && totalDone() > 0 ? " · (progresso sem arquivos de imagem neste browser)" : ""),
-        localTotal === 0 && totalDone() > 0 ? "warn" : ""
-      );
-      return;
-    }
-
-    setCloudStatus(`Enviando 0/${jobs.length} imagens… (${localTotal} locais)`);
-
-    const touched = new Set();
-    for (const job of jobs) {
-      if (CLOUD.quotaFull) break;
-      const { c, p, key } = job;
-      if (!CLOUD.pages[c]) CLOUD.pages[c] = {};
-      if (CLOUD.pages[c][p] !== undefined || CLOUD.pages[c][String(p)] !== undefined) continue;
-      const blob = await idbGet(key);
-      if (!blob) { failed++; continue; }
-      try {
-        if (CLOUD.storage) {
-          CLOUD.pages[c][p] = await uploadBlobFirebase(c, p, blob);
-        } else if (CLOUD.assets) {
-          const res = await CLOUD.assets.upload(blob, blob.type ? undefined : { type: "image/jpeg" });
-          CLOUD.pages[c][p] = res.id;
-        } else if (CLOUD.db) {
-          CLOUD.pages[c][p] = await firestoreSaveImage(c, p, blob);
-        } else {
-          const e = new Error("sem armazenamento de imagens");
-          e.code = "no_storage";
-          throw e;
-        }
-        uploaded++;
-        touched.add(c);
-        setCloudStatus(`Enviando ${uploaded}/${jobs.length}… · ${cloudPageCount()} na nuvem`);
-      } catch (e) {
-        failed++;
-        lastErr = e;
-        console.warn("upload", c, p, e);
-        const code = String((e && (e.code || e.message)) || e || "");
-        if (/no_storage|sem armazenamento/i.test(code)) {
-          setCloudStatus("Não há onde guardar as imagens. Confira a conexão com o Firebase.", "warn");
-          break;
-        }
-        if (/permission|Permission|unauthorized|PERMISSION/i.test(code)) {
-          setCloudStatus("Sem permissão no Firestore para imagens. Publique as regras de imagens/{uid}/**.", "warn");
-          break;
-        }
-        if (/quota/i.test(code)) {
-          CLOUD.quotaFull = true;
-          setCloudStatus(`Cota cheia após ${uploaded} págs.`, "warn");
-          break;
-        }
-        if (code === "image_too_large" || /too.?large|exceeds/i.test(code)) {
-          setCloudStatus(`Cap. ${c} p.${p} grande demais para o Firestore.`, "warn");
-        }
-      }
-    }
-
-    for (const c of touched) {
-      try { await cloudSavePages(c); } catch (e) { console.warn("cloudSavePages", e); }
-    }
-
-    if (uploaded === 0 && failed > 0) {
-      const msg = lastErr && (lastErr.message || lastErr.code) ? String(lastErr.message || lastErr.code) : "erro";
-      setCloudStatus(`Falha ao enviar imagens: ${msg} · ${jobs.length} pendentes`, "warn");
-      scheduleRetry();
-    } else if (failed > 0) {
-      setCloudStatus(`Enviadas ${uploaded}, falharam ${failed} · ${cloudPageCount()} na nuvem`, "warn");
-      scheduleRetry();
-    } else {
-      setCloudStatus(`Sincronizado às ${horaAgora()} · ${cloudPageCount()} págs. na nuvem`);
-    }
-  }
-
-  // adota o progresso que veio da nuvem (outro aparelho)
-  function adoptProgress(raw) {
-    CLOUD.lastRemoteJSON = JSON.stringify(raw);
-    S = mergeProgress(S, raw);
-    CLOUD.lastProgressJSON = JSON.stringify(S);
-    lsSet(KEY, CLOUD.lastProgressJSON);
-    renderChapterTable();
-  }
-  function onCloudSnapshot(snap) {
-    if (snap.metadata.fromCache && !CLOUD.synced) return; // espera a resposta do servidor
-    const docs = {};
-    snap.docs.forEach(d => { docs[d.id] = d; });
-    const busy = CLOUD.pending > 0 || snap.metadata.hasPendingWrites;
-    let progChanged = false, pagesChanged = false;
-    if (!CLOUD.synced) {
-      CLOUD.synced = true;
-      clearTimeout(CLOUD.timer);
-      const prog = docs.progress;
-      // primeira leitura: se este aparelho não mudou nada antes de sincronizar, vale o que está na nuvem;
-      // senão (ou se a nuvem está vazia) vale o que está aqui, que é então enviado
-      if (prog && prog.exists && JSON.stringify(S) === CLOUD.bootJSON) { adoptProgress(prog.data()); progChanged = true; }
-      else cloudSaveProgress();
-    } else if (!busy && docs.progress && docs.progress.exists) {
-      const j = JSON.stringify(docs.progress.data());
-      if (j !== CLOUD.lastRemoteJSON) { adoptProgress(docs.progress.data()); progChanged = true; }
-    }
-    if (!busy) {
-      for (let c = 1; c <= TOTAL; c++) {
-        const d = docs[`cap-${c}`];
-        const j = JSON.stringify(d && d.exists ? ((d.data() || {}).pages || {}) : {});
-        if (j !== CLOUD.lastRemotePagesJSON[c]) {
-          CLOUD.lastRemotePagesJSON[c] = j;
-          CLOUD.lastPagesJSON[c] = j;
-          CLOUD.pages[c] = JSON.parse(j);
-          pagesChanged = true;
-        }
-      }
-    }
-    if (pagesChanged) {
-      urlCache.clear();
-      // força recarregar capas/leitor se a estante estiver aberta
-      if (!$("viewShelf").hidden) {
-        if (RD.vol === null) renderShelf();
-        else refreshReader();
-      }
-      if (!$("viewPages").hidden) renderPages();
-    }
-    if (progChanged || pagesChanged) updateAll();
-    if (CLOUD.synced) {
-      if (hasImageBackend()) {
-        queueUpload();
-        // não sobrescreve status de envio/erro enquanto sobe
-        if (!busy && !CLOUD.uploading && cloudPageCount() > 0) {
-          setCloudStatus(`Sincronizado às ${horaAgora()} · ${cloudPageCount()} págs. na nuvem`);
-        } else if (!busy && !CLOUD.uploading && cloudPageCount() === 0) {
-          // deixa o uploadPending atualizar o status (ele conta pendentes locais)
-        }
-      } else {
-        setCloudStatus("Progresso sincronizado · imagens só neste aparelho", "warn");
-      }
-    }
-  }
-  // ---------- buscar na nuvem: consulta o servidor direto e mostra o que existe nesta conta ----------
-  function diagShow(lines) { $("diagText").textContent = lines.join("\n"); $("diagBox").hidden = false; }
-  async function cloudBuscar() {
-    const L = [];
-    L.push(`Aparelho: ${/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? "celular/tablet" : "computador"}`);
-    L.push(`Conta usada aqui: ${CLOUD.who || "nenhuma (este aparelho não entrou em conta)"}`);
-    if (!CLOUD.db || !CLOUD.uid) {
-      L.push("Resultado: não há conexão com a nuvem neste aparelho. Entre com Google ou abra o tracker pelo claude.ai.");
-      diagShow(L);
-      return;
-    }
-    L.push(`Caminho: ${String(CLOUD.who).startsWith("Claude") ? "claude.ai (conta Claude)" : "arquivo (conta Google)"}`);
-    L.push(`Pasta consultada: ${CLOUD_ROOT()}`);
-    setCloudStatus("Buscando na nuvem…");
-    try {
-      const prog = await CLOUD.db.doc(`${CLOUD_ROOT()}/progress`).get({ source: "server" });
-      if (prog.exists) {
-        const d = prog.data() || {};
-        L.push(`Progresso na nuvem: sim (${(d.goals || []).length} objetivos, ${Object.keys(d.log || {}).length} dias com registro)`);
-      } else L.push("Progresso na nuvem: não existe nesta conta");
-    } catch (e) { L.push(`Progresso na nuvem: ERRO ${e.code || e.message}`); }
-    try {
-      const snap = await CLOUD.db.collection(CLOUD_ROOT()).get({ source: "server" });
-      let caps = 0, pags = 0;
-      snap.docs.forEach(d => {
-        if (/^cap-\d+$/.test(d.id)) { caps++; pags += Object.keys((d.data() || {}).pages || {}).length; }
-      });
-      L.push(`Capítulos com páginas na nuvem: ${caps} · páginas listadas: ${pags}`);
-    } catch (e) { L.push(`Lista de capítulos na nuvem: ERRO ${e.code || e.message}`); }
-    try {
-      const imgs = await CLOUD.db.collection(`imagens/${CLOUD.uid}/fotos`).get({ source: "server" });
-      L.push(`Imagens guardadas nesta conta: ${imgs.size}`);
-    } catch (e) { L.push(`Imagens na nuvem: ERRO ${e.code || e.message}`); }
-    try {
-      const local = await countLocalImages();
-      L.push(`Imagens salvas neste aparelho: ${local}`);
-    } catch (e) { L.push("Imagens neste aparelho: não consegui contar"); }
-    L.push(`Páginas que este aparelho enxerga na nuvem: ${cloudPageCount()}`);
-    setCloudStatus(`Busca concluída · ${cloudPageCount()} na nuvem`);
-    diagShow(L);
-  }
-  on("btnCloudCheck", "click", cloudBuscar);
-  on("btnCloseDiag", "click", () => { $("diagBox").hidden = true; });
-
-  // configuração do Firebase (fora do Claude). Cole aqui os dados do seu projeto.
-  const FIREBASE_CONFIG = window.AKU_FIREBASE_CONFIG || {
-    apiKey: "AIzaSyAfkia6Vq_sL1NmYVB0no8BKZotQ6UCIiw",
-    authDomain: "aku-no-hana-e01c4.firebaseapp.com",
-    projectId: "aku-no-hana-e01c4",
-    storageBucket: "aku-no-hana-e01c4.firebasestorage.app",
-    messagingSenderId: "551414285521",
-    appId: "1:551414285521:web:a609d94c93dafa1b28f1f0",
-    measurementId: "G-4LML5WFKFX"
-  };
-  const FB_SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
-  function loadScript(src) {
-    return new Promise((res, rej) => {
-      const el = document.createElement("script");
-      el.src = src; el.onload = res; el.onerror = rej;
-      document.head.appendChild(el);
-    });
-  }
-  // liga a sincronização com quem está entrando (Claude ou Firebase)
-  function startCloud(db, assets, uid, storage, who) {
-    CLOUD.db = db;
-    CLOUD.assets = assets || null;
-    CLOUD.storage = storage || null;
-    CLOUD.uid = String(uid);
-    CLOUD.who = `${who || "?"} ${String(uid).slice(0, 6)}`;
-    setCloudStatus("Conectando à nuvem…");
-    CLOUD.timer = setTimeout(() => {
-      if (!CLOUD.synced) setCloudStatus("Ainda sem resposta da nuvem. Dados salvos neste aparelho.", "warn");
-    }, 10000);
-    db.collection(CLOUD_ROOT()).onSnapshot(onCloudSnapshot, () => {
-      setCloudStatus("Nuvem indisponível agora. Dados salvos neste aparelho.", "warn");
-    });
-    if (CLOUD.assets) {
-      CLOUD.assets.list().then(({ usage }) => {
-        const el = $("cloudStatus");
-        if (el && usage) el.title = `Imagens na nuvem: ${usage.files} de ${usage.maxFiles} arquivos, ${(usage.bytes / 1048576).toFixed(0)} MB de ${(usage.maxBytes / 1048576).toFixed(0)} MB`;
-      }).catch(() => {});
-    }
-  }
-  async function cloudFromClaude(claude) {
-    try {
-      const [db, user, assets] = await Promise.all([claude.use("db"), claude.use("user"), claude.use("assets")]);
-      if (!db || !user) { setCloudStatus("Sem conta: dados só neste aparelho", "warn"); return; }
-      startCloud(db, assets, await user.id(), null, "Claude");
-    } catch (e) {
-      setCloudStatus("Só neste aparelho", "warn");
-    }
-  }
-  async function cloudFromFirebase() {
-    if (String(FIREBASE_CONFIG.apiKey).startsWith("COLE")) {
-      setCloudStatus("Só neste aparelho: falta configurar o Firebase", "warn");
-      return;
-    }
-    try {
-      if (!window.firebase) {
-        await loadScript(FB_SDK + "firebase-app-compat.js");
-        await loadScript(FB_SDK + "firebase-auth-compat.js");
-        await loadScript(FB_SDK + "firebase-firestore-compat.js");
-      }
-      // sem Storage: só o Firestore (progresso). As imagens ficam em cada aparelho.
-    } catch (e) {
-      setCloudStatus("Não consegui carregar a nuvem. Dados só neste aparelho.", "warn");
-      return;
-    }
-    const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(FIREBASE_CONFIG);
-    const auth = firebase.auth(app);
-    const fdb = firebase.firestore(app);
-    const btn = $("btnCloudLogin");
-    btn.hidden = false;
-    // no celular o popup costuma ser bloqueado: nesse caso entra por redirecionamento
-    const provider = new firebase.auth.GoogleAuthProvider();
-    auth.getRedirectResult().catch(() => {});
-    btn.addEventListener("click", () => {
-      auth.signInWithPopup(provider).catch(err => {
-        if (err && /popup|unsupported|environment/i.test(String(err.code || ""))) return auth.signInWithRedirect(provider);
-        setCloudStatus("Não consegui entrar com Google", "warn");
-      });
-    });
-    auth.onAuthStateChanged(user => {
-      if (!user) { setCloudStatus("Entre com Google para sincronizar", "warn"); return; }
-      btn.hidden = true;
-      if (CLOUD.started) return;
-      CLOUD.started = true;
-      startCloud(fdb, null, user.uid, null, "Google");
-    });
-  }
-  async function cloudInit() {
-    const claude = window.claude;
-    if (claude && typeof claude.use === "function") return cloudFromClaude(claude);
-    return cloudFromFirebase();
   }
 
   // ---------- arte original: a flor-olho gerada em código, uma variação por volume ----------
@@ -3291,6 +2682,348 @@
     if (re) re.insertAdjacentHTML("afterbegin", `<div class="empty-art"><svg viewBox="0 0 300 360" aria-hidden="true">${florClosedInner(3, 0)}</svg></div>`);
   })();
 
+
+  // ---------- publicar no GitHub (só no modo editor) ----------
+  // Envia as imagens deste navegador para <pasta>/<cap>/<pag>-<hash>.<ext> no repositório, tudo em UM commit,
+  // e grava <pasta>/manifesto.json. O site lê esse manifesto e mostra as páginas em qualquer aparelho.
+  const PUB_LS = "akuNoHanaPub";
+  const PAGE_RE = /^(\d+)\/(\d+)-([0-9a-f]{8})\.(jpg|png|webp|gif)$/;
+  function isEditor() { return !document.body.classList.contains("read-only"); }
+  function range(a, b) { const o = []; for (let i = a; i <= b; i++) o.push(i); return o; }
+  function localErr(msg) { const e = new Error(msg); e.local = true; return e; }
+
+  function detectSite() {
+    const h = location.hostname;
+    if (!/\.github\.io$/i.test(h)) return { repo: "", sub: "" };
+    const owner = h.split(".")[0];
+    let segs = location.pathname.split("/").filter(Boolean);
+    let repo = owner + ".github.io";
+    if (segs.length && !/\./.test(segs[0])) { repo = segs[0]; segs = segs.slice(1); }
+    if (segs.length && /\./.test(segs[segs.length - 1])) segs.pop();
+    return { repo: owner + "/" + repo, sub: segs.join("/") };
+  }
+  function pubCfg() {
+    let o = {};
+    try { o = JSON.parse(lsGet(PUB_LS) || "{}") || {}; } catch (e) {}
+    const d = detectSite();
+    const t = s => String(s == null ? "" : s).trim();
+    const trimSlash = s => s.replace(/^\/+|\/+$/g, "");
+    const sub = trimSlash(t(typeof o.sub === "string" ? o.sub : (PUB.subpasta || d.sub)));
+    return {
+      repo: trimSlash(t(o.repo || PUB.repo || d.repo).replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "")),
+      branch: t(o.branch != null ? o.branch : PUB.branch),
+      sub: sub ? sub + "/" : "",
+      token: t(o.token)
+    };
+  }
+
+  // aviso de andamento durante esperas do GitHub (preenchido enquanto publica)
+  let GH_NOTE = null;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  async function gh(cfg, method, path, body) {
+    for (let tent = 0; ; tent++) {
+      const res = await fetch(`https://api.github.com/repos/${cfg.repo}${path}`, {
+        method,
+        headers: Object.assign({
+          "Authorization": "Bearer " + cfg.token,
+          "Accept": "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28"
+        }, body ? { "Content-Type": "application/json" } : {}),
+        body: body ? JSON.stringify(body) : undefined
+      });
+      if (res.ok) return res.status === 204 ? null : res.json();
+      let m = "";
+      try { m = (await res.json()).message || ""; } catch (e) {}
+      const limited = res.status === 429 || (res.status === 403 && (/rate limit|abuse/i.test(m) || !!res.headers.get("retry-after") || res.headers.get("x-ratelimit-remaining") === "0"));
+      if (limited && tent < 4) {
+        let wait = Number(res.headers.get("retry-after")) * 1000;
+        if (!wait) { const reset = Number(res.headers.get("x-ratelimit-reset")); wait = reset ? reset * 1000 - Date.now() + 1000 : 60000; }
+        wait = Math.min(Math.max(wait, 5000), 90000);
+        for (let left = Math.ceil(wait / 1000); left > 0; left--) {
+          if (GH_NOTE) GH_NOTE(`O GitHub pediu uma pausa (limite de velocidade). Retomando em ${left}s…`);
+          await sleep(1000);
+        }
+        continue;
+      }
+      const err = new Error(m || res.statusText);
+      err.status = res.status;
+      err.limited = limited;
+      throw err;
+    }
+  }
+  function ghErr(e) {
+    if (e && e.local) return e.message;
+    const s = e && e.status;
+    if (s === 401) return "O GitHub não aceitou o token (inválido ou expirado). Crie outro em Configurar.";
+    if (s === 403 && e.limited) return "O GitHub limitou a velocidade de envio (por volta de 500 páginas por hora). O que já foi enviado ficou salvo: espere alguns minutos e toque em Publicar de novo.";
+    if (s === 403) return "O token não tem permissão de escrita neste repositório (precisa de Contents: Read and write) ou o limite do GitHub foi atingido.";
+    if (s === 404) return "Repositório ou branch não encontrado. Confira usuario/repositorio e se o token tem acesso a ele.";
+    if (s === 409 || s === 422) return `O GitHub recusou a publicação (${e.message}). Tente de novo.`;
+    if (s) return `Erro do GitHub (${s}): ${e.message}`;
+    return "Não consegui falar com o GitHub. Confira a conexão e tente de novo.";
+  }
+
+  const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+  async function gitSha(blob) {
+    const body = new Uint8Array(await blob.arrayBuffer());
+    const head = new TextEncoder().encode(`blob ${body.length}\0`);
+    const all = new Uint8Array(head.length + body.length);
+    all.set(head, 0);
+    all.set(body, head.length);
+    return hex(await crypto.subtle.digest("SHA-1", all));
+  }
+  function extOf(blob) {
+    const t = (blob.type || "").toLowerCase();
+    if (t.includes("png")) return "png";
+    if (t.includes("webp")) return "webp";
+    if (t.includes("gif")) return "gif";
+    if (t.includes("jpeg") || t.includes("jpg")) return "jpg";
+    const m = String(blob.name || "").match(/\.(jpe?g|png|webp|gif)$/i);
+    return m ? m[1].toLowerCase().replace("jpeg", "jpg") : "jpg";
+  }
+  function blobToB64(blob) {
+    return new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(String(r.result).split(",")[1] || "");
+      r.onerror = () => rej(r.error);
+      r.readAsDataURL(blob);
+    });
+  }
+  async function pool(items, n, fn) {
+    let i = 0;
+    const workers = Array.from({ length: Math.min(n, items.length) }, async () => {
+      while (i < items.length) { const k = i++; await fn(items[k], k); }
+    });
+    await Promise.all(workers);
+  }
+
+  // 1) confere o que mudou (nada é enviado ainda)
+  async function planPublish(caps, say) {
+    const cfg = pubCfg();
+    if (!cfg.repo) throw localErr("Informe o repositório em Configurar.");
+    if (!cfg.token) throw localErr("Informe o token do GitHub em Configurar.");
+    say("Conectando ao GitHub…");
+    const info = await gh(cfg, "GET", "");
+    const branch = cfg.branch || info.default_branch;
+    const headSha = (await gh(cfg, "GET", `/git/ref/heads/${branch}`)).object.sha;
+    const baseTree = (await gh(cfg, "GET", `/git/commits/${headSha}`)).tree.sha;
+    const tree = await gh(cfg, "GET", `/git/trees/${baseTree}?recursive=1`);
+    if (tree.truncated) throw localErr("O repositório é grande demais para conferir de uma vez.");
+    const prefix = cfg.sub + PUB.pasta + "/";
+    const remote = new Map();
+    tree.tree.forEach(e => { if (e.type === "blob" && e.path.startsWith(prefix)) remote.set(e.path.slice(prefix.length), e.sha); });
+    let old = null;
+    if (remote.has("manifesto.json")) {
+      try { old = JSON.parse(atob((await gh(cfg, "GET", `/git/blobs/${remote.get("manifesto.json")}`)).content.replace(/\s/g, ""))); } catch (e) {}
+    }
+    const oldWide = new Set(old && old.wide || []);
+
+    const lists = {};
+    let totalN = 0, n = 0;
+    for (const c of caps) { lists[c] = await localPageNums(c); totalN += lists[c].length; }
+    const items = [], capsLocal = new Set();
+    for (const c of caps) {
+      for (const p of lists[c]) {
+        say(`Lendo as páginas deste navegador… ${++n}/${totalN}`);
+        const blob = await idbGet(`${c}-${p}`);
+        if (!blob) continue;
+        const sha = await gitSha(blob);
+        const rel = `${c}/${p}-${sha.slice(0, 8)}.${extOf(blob)}`;
+        const key = `${c}-${p}`;
+        let wide;
+        if (!remote.has(rel) || !old) {
+          wide = false;
+          try { const bmp = await createImageBitmap(blob); wide = bmp.width > bmp.height; bmp.close(); } catch (e) {}
+        } else wide = oldWide.has(key);
+        items.push({ cap: c, pg: p, key, rel, size: blob.size, wide });
+        capsLocal.add(c);
+      }
+    }
+    const target = new Set(items.map(i => i.rel));
+    const upload = items.filter(i => !remote.has(i.rel));
+    const toDelete = [];
+    const files = {};
+    remote.forEach((sha, rel) => {
+      const m = PAGE_RE.exec(rel);
+      if (!m) return;
+      const c = Number(m[1]);
+      if (capsLocal.has(c)) { if (!target.has(rel)) toDelete.push(rel); }
+      else files[`${c}-${Number(m[2])}`] = rel;
+    });
+    items.forEach(i => { files[i.key] = i.rel; });
+    // capítulos do escopo sem nenhuma imagem aqui: ficam como estão no site (nunca apaga por engano)
+    const skipped = caps.filter(c => !capsLocal.has(c) && [...remote.keys()].some(r => r.startsWith(c + "/")));
+
+    const keys = Object.keys(files).sort((a, b) => { const [ac, ap] = a.split("-").map(Number), [bc, bp] = b.split("-").map(Number); return ac - bc || ap - bp; });
+    const sortedFiles = {}, wideKeys = [];
+    keys.forEach(k => {
+      sortedFiles[k] = files[k];
+      const it = items.find(i => i.key === k);
+      if (it ? it.wide : oldWide.has(k)) wideKeys.push(k);
+    });
+    const done = Array(TOTAL).fill(0);
+    keys.forEach(k => { const c = Number(k.split("-")[0]); if (c >= 1 && c <= TOTAL) done[c - 1]++; });
+    const core = {
+      volEnds: S.volEnds,
+      chapterPages: S.chapterPages,
+      done: done.map((v, i) => Math.min(v, S.chapterPages[i])),
+      files: sortedFiles,
+      wide: wideKeys
+    };
+    const sameManifest = !!old && JSON.stringify({ volEnds: old.volEnds, chapterPages: old.chapterPages, done: old.done, files: old.files, wide: old.wide }) === JSON.stringify(core);
+    return {
+      cfg, branch, headSha, baseTree, prefix, upload, toDelete, skipped, core,
+      unchanged: items.length - upload.length,
+      nothing: !upload.length && !toDelete.length && sameManifest
+    };
+  }
+  function planText(p) {
+    if (p.nothing) return "Tudo já está publicado. Nada novo para enviar.";
+    const parts = [];
+    const mb = p.upload.reduce((a, i) => a + i.size, 0) / 1048576;
+    parts.push(`${p.upload.length} página(s) para enviar` + (p.upload.length ? ` (${mb.toFixed(1).replace(".", ",")} MB)` : ""));
+    if (p.upload.length > 60) parts.push(`leva uns ${Math.ceil(p.upload.length / 55)} min (o GitHub limita a velocidade)`);
+    if (p.upload.length > 400) parts.push("acima de ~500 páginas por hora o GitHub pausa: se parar, toque em Publicar de novo mais tarde, ele continua de onde parou");
+    if (p.toDelete.length) parts.push(`${p.toDelete.length} a remover do site`);
+    parts.push(`${p.unchanged} já publicada(s)`);
+    if (p.skipped.length) parts.push(`sem imagens neste navegador, mantidos como estão no site: cap. ${p.skipped.join(", ")}`);
+    return parts.join(" · ") + ".";
+  }
+
+  // 2) envia tudo em um único commit
+  async function runPublish(plan, prog) {
+    const cfg = plan.cfg;
+    const N = plan.upload.length;
+    const LOTE = 30; // páginas por commit: se algo falhar, só o lote atual se perde
+    let head = plan.headSha, base = plan.baseTree, feitas = 0;
+    GH_NOTE = t => prog(feitas / (N + 1), t);
+    try {
+      for (let i = 0; i < N; i += LOTE) {
+        const lote = plan.upload.slice(i, i + LOTE);
+        const entries = [];
+        await pool(lote, 1, async it => {
+          const blob = await idbGet(it.key);
+          if (!blob) throw localErr(`Não achei a página ${it.key} neste navegador.`);
+          const r = await gh(cfg, "POST", "/git/blobs", { content: await blobToB64(blob), encoding: "base64" });
+          entries.push({ path: plan.prefix + it.rel, mode: "100644", type: "blob", sha: r.sha });
+          prog(++feitas / (N + 1), `Enviando páginas… ${feitas}/${N}`);
+          await sleep(500); // ritmo abaixo do limite do GitHub (80 envios por minuto)
+        });
+        prog(feitas / (N + 1), `Salvando no GitHub… ${feitas}/${N}`);
+        const t = await gh(cfg, "POST", "/git/trees", { base_tree: base, tree: entries });
+        const c = await gh(cfg, "POST", "/git/commits", { message: `Publicar páginas: ${i + 1}-${i + lote.length} de ${N}`, tree: t.sha, parents: [head] });
+        await gh(cfg, "PATCH", `/git/refs/heads/${plan.branch}`, { sha: c.sha });
+        head = c.sha; base = t.sha;
+      }
+      // último commit: manifesto (é ele que faz o site mostrar as páginas) e remoções
+      const entries = [];
+      const manifest = Object.assign({ versao: 1, atualizado: new Date().toISOString() }, plan.core);
+      const mb = await gh(cfg, "POST", "/git/blobs", { content: JSON.stringify(manifest), encoding: "utf-8" });
+      entries.push({ path: plan.prefix + "manifesto.json", mode: "100644", type: "blob", sha: mb.sha });
+      plan.toDelete.forEach(rel => entries.push({ path: plan.prefix + rel, mode: "100644", type: "blob", sha: null }));
+      prog(N / (N + 1), "Finalizando a publicação…");
+      const t = await gh(cfg, "POST", "/git/trees", { base_tree: base, tree: entries });
+      const msg = `Publicar páginas: +${N}` + (plan.toDelete.length ? `, -${plan.toDelete.length}` : "");
+      const c = await gh(cfg, "POST", "/git/commits", { message: msg, tree: t.sha, parents: [head] });
+      await gh(cfg, "PATCH", `/git/refs/heads/${plan.branch}`, { sha: c.sha });
+      prog(1, "Publicado.");
+    } finally { GH_NOTE = null; }
+    REMOTE.ok = true;
+    REMOTE.files = plan.core.files;
+    REMOTE.wide = new Set(plan.core.wide);
+    REMOTE.state = { volEnds: plan.core.volEnds, chapterPages: plan.core.chapterPages, done: plan.core.done };
+  }
+
+  // ---------- telas da publicação ----------
+  let PUBJOB = null;
+  function pubBar(f) { $("pubFill").style.width = Math.round(Math.max(0, Math.min(1, f)) * 100) + "%"; }
+  async function openPublish(caps, label) {
+    const job = PUBJOB = { plan: null, busy: false };
+    setText("pubScope", "Escopo: " + label);
+    $("pubBox").hidden = false;
+    $("btnPubGo").hidden = true;
+    pubBar(0);
+    const cfg = pubCfg();
+    if (!cfg.repo || !cfg.token) { setMsg("pubMsg", "Falta configurar o repositório e o token deste aparelho. Toque em Configurar.", "warn"); return; }
+    setMsg("pubMsg", "Conferindo o que mudou…");
+    try {
+      const plan = await planPublish(caps, t => { if (PUBJOB === job) setMsg("pubMsg", t); });
+      if (PUBJOB !== job) return;
+      job.plan = plan;
+      setMsg("pubMsg", planText(plan), plan.nothing ? "ok" : "");
+      $("btnPubGo").hidden = plan.nothing;
+    } catch (e) { if (PUBJOB === job) setMsg("pubMsg", ghErr(e), "warn"); }
+  }
+  on("btnPubGo", "click", async () => {
+    const job = PUBJOB;
+    if (!job || !job.plan || job.busy) return;
+    job.busy = true;
+    $("btnPubGo").hidden = true;
+    try {
+      await runPublish(job.plan, (f, t) => { pubBar(f); setMsg("pubMsg", t); });
+      setMsg("pubMsg", "Publicado. O GitHub Pages leva cerca de 1 minuto para atualizar o site; depois é só abrir em qualquer aparelho.", "ok");
+      toast("Publicado no GitHub.", "ok");
+    } catch (e) {
+      setMsg("pubMsg", ghErr(e) + " O que já foi enviado em lotes anteriores ficou salvo: pode tentar de novo.", "warn");
+      $("btnPubGo").hidden = false;
+    }
+    job.busy = false;
+  });
+  on("btnPubVol", "click", () => { const r = volRange(PG.vol); openPublish(range(r.start, r.end), `Volume ${PG.vol} (caps ${r.start}–${r.end})`); });
+  on("btnPubAll", "click", () => openPublish(range(1, TOTAL), "todos os capítulos"));
+  on("btnPubClose", "click", () => { $("pubBox").hidden = true; });
+  on("pubBox", "click", e => { if (e.target === $("pubBox")) $("pubBox").hidden = true; });
+
+  function openPubCfg() {
+    const c = pubCfg();
+    $("cfgRepo").value = c.repo;
+    $("cfgToken").value = c.token;
+    $("cfgBranch").value = c.branch;
+    $("cfgSub").value = c.sub.replace(/\/$/, "");
+    setMsg("cfgMsg", "");
+    $("pubCfgBox").hidden = false;
+  }
+  on("btnPubCfg", "click", openPubCfg);
+  on("btnPubSetup", "click", openPubCfg);
+  on("btnCfgClose", "click", () => { $("pubCfgBox").hidden = true; });
+  on("pubCfgBox", "click", e => { if (e.target === $("pubCfgBox")) $("pubCfgBox").hidden = true; });
+  on("btnCfgSave", "click", async () => {
+    lsSet(PUB_LS, JSON.stringify({ repo: $("cfgRepo").value, token: $("cfgToken").value, branch: $("cfgBranch").value, sub: $("cfgSub").value }));
+    const c = pubCfg();
+    if (!c.repo || !c.token) { setMsg("cfgMsg", "Preencha o repositório e o token.", "warn"); return; }
+    setMsg("cfgMsg", "Testando…");
+    try {
+      const info = await gh(c, "GET", "");
+      const br = c.branch || info.default_branch;
+      await gh(c, "GET", `/git/ref/heads/${br}`);
+      if (info.permissions && info.permissions.push === false) { setMsg("cfgMsg", "Conectou, mas este token só consegue ler. Ele precisa de Contents: Read and write.", "warn"); return; }
+      setMsg("cfgMsg", `Pronto: ${info.full_name}, branch ${br}. Já pode publicar.`, "ok");
+    } catch (e) { setMsg("cfgMsg", ghErr(e), "warn"); }
+  });
+
+  // ---------- ler o que foi publicado (todo aparelho, sem senha) ----------
+  async function loadRemote() {
+    try {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 6000);
+      const res = await fetch(`${PUB.pasta}/manifesto.json`, { cache: "no-cache", signal: ctl.signal });
+      clearTimeout(timer);
+      if (!res.ok) return;
+      const m = await res.json();
+      if (!m || typeof m.files !== "object" || !m.files) return;
+      REMOTE.files = m.files;
+      REMOTE.wide = new Set(m.wide || []);
+      REMOTE.state = { volEnds: m.volEnds, chapterPages: m.chapterPages, done: m.done };
+      REMOTE.ok = true;
+    } catch (e) {}
+  }
+  // fora do modo editor, os números da estante vêm do publicado (sem gravar no navegador)
+  function applyRemoteState() {
+    if (!REMOTE.ok || !REMOTE.state || isEditor()) return;
+    S = mergeInto(Object.assign({}, S, REMOTE.state));
+    remoteView = true;
+  }
+
   // ---------- modo editor (senha) ----------
   // só o modo editor importa imagens e mexe em objetivos; fora dele, a estante fica para leitura
   const EDITOR_HASH = "5125e62f9c577e668e16c300aed4f0088ca5a860c44cb2530ae30ba59f0a0834";
@@ -3300,6 +3033,9 @@
   }
   function setEditor(on, silent) {
     document.body.classList.toggle("read-only", !on);
+    urlCache.clear();
+    if (on) { remoteView = false; loadState(); renderChapterTable(); updateAll(); }
+    else if (REMOTE.ok) { applyRemoteState(); renderChapterTable(); updateAll(); }
     setText("btnEditor", on ? "Sair do modo editor" : "Modo editor");
     try { if (on) sessionStorage.setItem("akuEditor", "1"); else sessionStorage.removeItem("akuEditor"); } catch (e) {}
     if (!on) switchView("viewShelf");
@@ -3328,7 +3064,6 @@
 
   // ---------- início ----------
   loadState();
-  CLOUD.bootJSON = JSON.stringify(S);
   $("impDate").value = todayISO();
   $("offStart").value = todayISO();
   $("offEnd").value = todayISO();
@@ -3342,7 +3077,14 @@
   updateAll();
   setInterval(updateAll, 60000);
   { let on = false; try { on = sessionStorage.getItem("akuEditor") === "1"; } catch (e) {} setEditor(on, true); }
-  cloudInit();
+  // traz o que foi publicado; no modo leitura isso passa a valer na estante e no leitor
+  loadRemote().then(() => {
+    if (!REMOTE.ok || isEditor()) return;
+    applyRemoteState();
+    urlCache.clear();
+    renderChapterTable();
+    updateAll();
+  });
 })();
 </script>
 </body>
