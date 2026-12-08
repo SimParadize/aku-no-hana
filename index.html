@@ -751,7 +751,7 @@
       <span class="hint" id="capPagsTxt">0/0 págs. importadas</span>
     </div>
     <p class="hint" id="capAntesTxt"></p>
-    <p class="hint">O progresso sai só das páginas importadas. Para registrar, use o importador abaixo.</p>
+    <p class="hint">O progresso conta as páginas importadas neste aparelho e as publicadas no site.</p>
   </section>
 
   <section class="card">
@@ -981,6 +981,9 @@
     </div>
     <p class="hint" id="pubStatus"></p>
     <p class="hint">Publicar envia as imagens deste navegador para o seu repositório no GitHub. Depois disso o site mostra os capítulos em qualquer aparelho. Só o que mudou é enviado.</p>
+    <div class="actions">
+      <button type="button" class="danger" id="btnCloudWipe">Apagar dados na nuvem</button>
+    </div>
     <div class="stack-sm" id="pgChapters"></div>
   </section>
 </main>
@@ -1041,6 +1044,18 @@
     <div class="actions">
       <button type="button" id="btnCfgSave">Salvar e testar</button>
       <button type="button" class="ghost" id="btnCfgClose">Fechar</button>
+    </div>
+  </div>
+</div>
+<div class="modal" id="cloudWipeBox" hidden>
+  <div class="modal-card">
+    <h2>Apagar dados na nuvem</h2>
+    <p class="hint">Isto apaga do GitHub tudo o que foi publicado: todas as páginas, o manifesto e o planner compartilhado. O site deixa de mostrar os capítulos. As imagens e os dados deste navegador não são apagados. Não dá para desfazer por aqui.</p>
+    <div class="field"><label for="cloudWipePass">Senha</label><input type="password" id="cloudWipePass" autocomplete="off" /></div>
+    <div class="msg" id="cloudWipeMsg"></div>
+    <div class="actions">
+      <button type="button" class="danger" id="btnCloudWipeOk">Apagar na nuvem</button>
+      <button type="button" class="ghost" id="btnCloudWipeCancel">Cancelar</button>
     </div>
   </div>
 </div>
@@ -1200,7 +1215,9 @@
   let lastSavedTxt = "";
   function saveState() {
     if (remoteView) return; // mostrando o publicado: não sobrescreve o estado local do editor
+    const mudou = marcarPlanner();
     const ok = lsSet(KEY, JSON.stringify(S));
+    if (mudou && isEditor()) agendarSync();
     const t = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
     setText("lastSaved", ok ? `Salvo às ${t}` : `Não salvou neste navegador · ${t}`);
     lastSavedTxt = t;
@@ -1267,7 +1284,10 @@
     const total = S.chapterPages[g.cap - 1];
     let before = 0;
     for (const [k, e] of Object.entries(S.log)) if (k < g.start) before += (e.caps && e.caps[g.cap]) || 0;
-    return Math.max(0, total - before);
+    // páginas que contam no progresso mas não têm data no registro (ex.: publicadas de outro aparelho)
+    const logged = Object.values(S.log).reduce((a, e) => a + ((e.caps && e.caps[g.cap]) || 0), 0);
+    const semData = Math.max(0, S.done[g.cap - 1] - logged);
+    return Math.max(0, total - before - semData);
   }
   function goalTarget(g) {
     if (g.kind === "pags") return g.pags;
@@ -2164,7 +2184,7 @@
       await idbSaveChapter(c, arr);
       dimClearCap(c);
       S.chapterPages[idx] = T - 1;
-      S.done[idx] = Math.min((await presentPages(c)).length, T - 1);
+      S.done[idx] = Math.min((await countedPages(c)).length, T - 1);
       urlCache.clear();
       renderChapterTable();
       updateAll();
@@ -2179,7 +2199,10 @@
   function openExport() { $("exportText").value = JSON.stringify(S); $("exportBox").hidden = false; }
   function restoreFromText(txt) {
     try {
+      const base = S.plannerBase || "";
       S = mergeInto(JSON.parse(txt));
+      S.plannerBase = base;
+      S.plannerSig = "";
       renderChapterTable();
       updateAll();
       toast("Backup restaurado.", "ok");
@@ -2219,7 +2242,7 @@
   async function refreshImpStart() {
     const cap = clampCap($("impCap").value);
     try {
-      const nums = await presentPages(cap);
+      const nums = await countedPages(cap);
       setVal("impStart", nums.length ? nums[nums.length - 1] + 1 : 1);
     } catch (e) { setVal("impStart", 1); }
   }
@@ -2244,7 +2267,7 @@
     if (!(start >= 1)) { setMsg("impPagsMsg", "Informe o número da primeira página.", "warn"); return; }
     if (!files || !files.length) { setMsg("impPagsMsg", "Escolha as imagens primeiro.", "warn"); return; }
     try {
-      const antes = new Set(await presentPages(cap));
+      const antes = new Set(await countedPages(cap));
       let novas = 0;
       for (let i = 0; i < files.length; i++) {
         const p = start + i;
@@ -2255,7 +2278,7 @@
       if (maxP > S.chapterPages[idx]) S.chapterPages[idx] = maxP;
       dimClearCap(cap);
       urlCache.clear();
-      const total = (await presentPages(cap)).length;
+      const total = (await countedPages(cap)).length;
       const d = setDone(idx, total, iso);
       pendingFiles = null;
       $("impFiles").value = "";
@@ -2535,7 +2558,7 @@
     renderChapterTable();
     updateAll();
     refreshImpStart();
-    toast("Dados apagados. Tudo começa do zero.", "ok");
+    toast("Dados deste navegador apagados. O que está no site volta ao sincronizar.", "ok");
   }
 
   // ---------- arte original: a flor-olho gerada em código, uma variação por volume ----------
@@ -2905,7 +2928,10 @@
     const cfg = plan.cfg;
     const N = plan.upload.length;
     const LOTE = 30; // páginas por commit: se algo falhar, só o lote atual se perde
-    let head = plan.headSha, base = plan.baseTree, feitas = 0;
+    if (syncRun) await syncRun;
+    let head = (await gh(cfg, "GET", `/git/ref/heads/${plan.branch}?t=${Date.now()}`)).object.sha;
+    let base = (await gh(cfg, "GET", `/git/commits/${head}`)).tree.sha;
+    let feitas = 0;
     GH_NOTE = t => prog(feitas / (N + 1), t);
     try {
       for (let i = 0; i < N; i += LOTE) {
@@ -3069,6 +3095,11 @@
       await runPublish(job.plan, (f, t) => { pubBar(f); setMsg("pubMsg", t); });
       renderPubStatus();
       if (job.plan.remove) {
+        for (const c of job.plan.goneList) S.done[c - 1] = Math.min(S.chapterPages[c - 1], (await localPageNums(c).catch(() => [])).length);
+      }
+      await syncProgress();
+      updateAll();
+      if (job.plan.remove) {
         setMsg("pubMsg", "Removido. O site deixa de mostrar esses capítulos em cerca de 1 minuto.", "ok");
         toast("Removido do site.", "ok");
       } else {
@@ -3080,6 +3111,7 @@
       $("btnPubGo").hidden = false;
     }
     job.busy = false;
+    agendarSync();
   });
   on("btnPubVol", "click", () => { const r = volRange(PG.vol); openPublish(range(r.start, r.end), `Volume ${PG.vol} (caps ${r.start}–${r.end})`); });
   on("btnPubAll", "click", () => openPublish(range(1, TOTAL), "todos os capítulos"));
@@ -3112,29 +3144,239 @@
       await gh(c, "GET", `/git/ref/heads/${br}`);
       if (info.permissions && info.permissions.push === false) { setMsg("cfgMsg", "Conectou, mas este token só consegue ler. Ele precisa de Contents: Read and write.", "warn"); return; }
       setMsg("cfgMsg", `Pronto: ${info.full_name}, branch ${br}. Já pode publicar.`, "ok");
+      atualizarDaNuvem();
     } catch (e) { setMsg("cfgMsg", ghErr(e), "warn"); }
   });
 
+  // ---------- apagar dados na nuvem (pede senha) ----------
+  // Remove a pasta publicada inteira (páginas, manifesto.json e planner.json) em UM commit.
+  // Guardamos só o hash SHA-256 da senha, nunca o texto dela.
+  const CLOUD_WIPE_HASH = "da7e7a6f0a150e03b9bc293d60c9a3213a1cd2af4e14f96e205b23608ac7c093";
+  let wipeBusy = false;
+  async function apagarNuvem(say) {
+    const cfg = pubCfg();
+    if (!cfg.repo) throw localErr("Informe o repositório em Configurar.");
+    if (!cfg.token) throw localErr("Informe o token do GitHub em Configurar.");
+    if (syncRun) await syncRun;
+    say("Conectando ao GitHub…");
+    const info = await gh(cfg, "GET", "");
+    const branch = cfg.branch || info.default_branch;
+    const head = (await gh(cfg, "GET", `/git/ref/heads/${branch}?t=${Date.now()}`)).object.sha;
+    const base = (await gh(cfg, "GET", `/git/commits/${head}`)).tree.sha;
+    const tree = await gh(cfg, "GET", `/git/trees/${base}?recursive=1`);
+    if (tree.truncated) throw localErr("O repositório é grande demais para conferir de uma vez.");
+    const prefix = cfg.sub + PUB.pasta + "/";
+    const entries = tree.tree
+      .filter(e => e.type === "blob" && e.path.startsWith(prefix))
+      .map(e => ({ path: e.path, mode: "100644", type: "blob", sha: null }));
+    if (!entries.length) return 0;
+    say(`Apagando ${entries.length} arquivo(s)…`);
+    const t = await gh(cfg, "POST", "/git/trees", { base_tree: base, tree: entries });
+    const c = await gh(cfg, "POST", "/git/commits", { message: "Apagar dados da nuvem", tree: t.sha, parents: [head] });
+    await gh(cfg, "PATCH", `/git/refs/heads/${branch}`, { sha: c.sha });
+    return entries.length;
+  }
+  function closeWipeBox() { if (!wipeBusy) $("cloudWipeBox").hidden = true; }
+  on("btnCloudWipe", "click", () => {
+    if (!isEditor()) { toast("Entre no modo editor primeiro."); return; }
+    $("cloudWipePass").value = "";
+    setMsg("cloudWipeMsg", "");
+    $("btnCloudWipeOk").disabled = false;
+    $("cloudWipeBox").hidden = false;
+    setTimeout(() => $("cloudWipePass").focus(), 50);
+  });
+  on("btnCloudWipeCancel", "click", closeWipeBox);
+  on("cloudWipeBox", "click", e => { if (e.target === $("cloudWipeBox")) closeWipeBox(); });
+  async function tryWipe() {
+    if (wipeBusy) return;
+    if (!isEditor()) { setMsg("cloudWipeMsg", "Entre no modo editor primeiro.", "warn"); return; }
+    if (PUBJOB && PUBJOB.busy) { setMsg("cloudWipeMsg", "Há uma publicação em andamento. Espere terminar.", "warn"); return; }
+    let h = null;
+    try { h = await editorHash($("cloudWipePass").value); }
+    catch (e) { setMsg("cloudWipeMsg", "Este navegador não consegue conferir a senha.", "warn"); return; }
+    if (h !== CLOUD_WIPE_HASH) { setMsg("cloudWipeMsg", "Senha incorreta.", "warn"); $("cloudWipePass").select(); return; }
+    wipeBusy = true;
+    $("btnCloudWipeOk").disabled = true;
+    try {
+      const n = await apagarNuvem(t => setMsg("cloudWipeMsg", t));
+      REMOTE.ok = false; REMOTE.files = {}; REMOTE.wide = new Set(); REMOTE.state = null;
+      S.plannerBase = "";
+      S.plannerSig = JSON.stringify(plannerData());
+      S.plannerDirty = false;
+      for (let c = 1; c <= TOTAL; c++) {
+        S.done[c - 1] = Math.min(S.chapterPages[c - 1], (await localPageNums(c).catch(() => [])).length);
+      }
+      saveState();
+      urlCache.clear();
+      renderPubStatus();
+      renderChapterTable();
+      updateAll();
+      setMsg("cloudWipeMsg", n ? "Dados da nuvem apagados. O site deixa de mostrar os capítulos em cerca de 1 minuto." : "Não havia nada publicado na nuvem.", "ok");
+      toast(n ? "Dados da nuvem apagados." : "Nada na nuvem para apagar.", "ok");
+    } catch (e) {
+      setMsg("cloudWipeMsg", ghErr(e), "warn");
+      $("btnCloudWipeOk").disabled = false;
+    }
+    wipeBusy = false;
+  }
+  on("btnCloudWipeOk", "click", tryWipe);
+  on("cloudWipePass", "keydown", e => { if (e.key === "Enter") tryWipe(); });
+
   // ---------- ler o que foi publicado (todo aparelho, sem senha) ----------
-  async function loadRemote() {
+  // lê um JSON publicado: com token vai direto ao GitHub (sem atraso do Pages); sem token, lê do site
+  async function readCloud(name) {
+    const cfg = pubCfg();
+    if (isEditor() && cfg.repo && cfg.token) {
+      try {
+        const ref = cfg.branch ? `&ref=${encodeURIComponent(cfg.branch)}` : "";
+        const r = await gh(cfg, "GET", `/contents/${cfg.sub}${PUB.pasta}/${name}?t=${Date.now()}${ref}`);
+        const bytes = Uint8Array.from(atob(r.content.replace(/\s/g, "")), c => c.charCodeAt(0));
+        return { data: JSON.parse(new TextDecoder().decode(bytes)), sha: r.sha, api: true };
+      } catch (e) {
+        if (e.status === 404) return { data: null, sha: null, api: true };
+      }
+    }
     try {
       const ctl = new AbortController();
       const timer = setTimeout(() => ctl.abort(), 6000);
-      const res = await fetch(`${PUB.pasta}/manifesto.json`, { cache: "no-cache", signal: ctl.signal });
+      const res = await fetch(`${PUB.pasta}/${name}`, { cache: "no-cache", signal: ctl.signal });
       clearTimeout(timer);
-      if (!res.ok) return;
-      const m = await res.json();
-      if (!m || typeof m.files !== "object" || !m.files) return;
-      REMOTE.files = m.files;
-      REMOTE.wide = new Set(m.wide || []);
-      REMOTE.state = { volEnds: m.volEnds, chapterPages: m.chapterPages, done: m.done };
-      REMOTE.ok = true;
+      if (res.ok) return { data: await res.json(), sha: null, api: false };
     } catch (e) {}
+    return { data: null, sha: null, api: false };
   }
+  async function loadRemote() {
+    const m = (await readCloud("manifesto.json")).data;
+    if (!m || typeof m.files !== "object" || !m.files) return;
+    REMOTE.files = m.files;
+    REMOTE.wide = new Set(m.wide || []);
+    REMOTE.state = { volEnds: m.volEnds, chapterPages: m.chapterPages, done: m.done };
+    REMOTE.ok = true;
+  }
+
+  // ---------- progresso = páginas locais + publicadas ----------
+  function remotePageNums(cap) {
+    return Object.keys(REMOTE.files).map(k => k.split("-").map(Number)).filter(a => a[0] === cap).map(a => a[1]);
+  }
+  async function countedPages(cap) {
+    const set = new Set(await localPageNums(cap).catch(() => []));
+    remotePageNums(cap).forEach(p => set.add(p));
+    return [...set].sort((a, b) => a - b);
+  }
+  async function syncProgress() {
+    if (!isEditor()) return;
+    const ref = S;
+    for (let c = 1; c <= TOTAL; c++) {
+      const i = c - 1;
+      const loc = await localPageNums(c).catch(() => []);
+      const rem = remotePageNums(c);
+      const n = new Set([...loc, ...rem]).size;
+      if (S !== ref || !isEditor()) return;
+      if (!n) continue;
+      const pub = Number(REMOTE.state && REMOTE.state.chapterPages && REMOTE.state.chapterPages[i]);
+      if (!loc.length && rem.length && pub > 0 && S.chapterPages[i] === DEFAULT_CHAPTER_PAGES[i]) S.chapterPages[i] = pub;
+      if (n > S.chapterPages[i]) S.chapterPages[i] = n;
+      S.done[i] = Math.min(S.chapterPages[i], Math.max(S.done[i], n));
+    }
+  }
+
+  // ---------- planner compartilhado (paginas/planner.json) ----------
+  function plannerData() {
+    return { goals: S.goals, plans: S.plans, offPeriods: S.offPeriods, minutosPorPag: S.minutosPorPag, log: S.log };
+  }
+  function plannerVazio() {
+    return !S.goals.length && !S.plans.length && !S.offPeriods.length && !Object.keys(S.log).length && S.minutosPorPag === 8;
+  }
+  // devolve true quando o planner mudou desde o último salvamento
+  function marcarPlanner() {
+    const sig = JSON.stringify(plannerData());
+    if (S.plannerSig === undefined) { S.plannerSig = sig; S.plannerDirty = !plannerVazio(); return S.plannerDirty; }
+    if (sig === S.plannerSig) return false;
+    S.plannerSig = sig;
+    S.plannerDirty = true;
+    return true;
+  }
+  function aplicarPlanner(c, juntar) {
+    const arr = a => Array.isArray(a) ? a : [];
+    const porId = (a, b) => [...new Map([...arr(a), ...arr(b)].map(x => [x.id, x])).values()];
+    ["goals", "plans", "offPeriods"].forEach(k => { S[k] = juntar ? porId(c[k], S[k]) : arr(c[k]); });
+    const log = juntar ? JSON.parse(JSON.stringify(S.log)) : {};
+    Object.entries(c.log || {}).forEach(([dia, e]) => {
+      if (!log[dia]) { log[dia] = e; return; }
+      Object.entries(e.caps || {}).forEach(([cap, n]) => { log[dia].caps[cap] = Math.max(log[dia].caps[cap] || 0, n); });
+      log[dia].n = Math.max(log[dia].n, Object.values(log[dia].caps).reduce((a, b) => a + b, 0));
+    });
+    S.log = log;
+    if (!juntar && Number(c.minutosPorPag) > 0) S.minutosPorPag = Number(c.minutosPorPag);
+  }
+
+  let syncTimer = null, syncRun = null, syncAvisou = false;
+  function agendarSync() {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(syncPlanner, 4000);
+  }
+  function syncPlanner() {
+    if (syncRun) { agendarSync(); return syncRun; }
+    if (PUBJOB && PUBJOB.busy) { agendarSync(); return Promise.resolve(); }
+    syncRun = doSyncPlanner().finally(() => { syncRun = null; });
+    return syncRun;
+  }
+  async function doSyncPlanner() {
+    if (!isEditor()) return;
+    const ref = S;
+    try {
+      const cloud = await readCloud("planner.json");
+      if (S !== ref || !isEditor()) return;
+      const c = cloud.data, base = S.plannerBase || "";
+      // a cópia do site pode estar atrasada: sem API, só vale se for mais nova
+      if (c && c.atualizado && c.atualizado !== base && (cloud.api || c.atualizado > base)) {
+        const juntar = !!S.plannerDirty;
+        aplicarPlanner(c, juntar);
+        S.plannerBase = c.atualizado;
+        if (!juntar) S.plannerSig = JSON.stringify(plannerData());
+        updateAll();
+      }
+      if (!S.plannerDirty) return;
+      const cfg = pubCfg();
+      if (!cfg.repo || !cfg.token) { setText("lastSaved", "Planner só neste aparelho: configure a publicação"); return; }
+      if (!cloud.api) throw new Error("sem acesso ao GitHub");
+      const sig = JSON.stringify(plannerData());
+      const doc = Object.assign({ versao: 1, atualizado: new Date().toISOString() }, plannerData());
+      const body = { message: "Atualizar planner", content: await blobToB64(new Blob([JSON.stringify(doc)])) };
+      if (cloud.sha) body.sha = cloud.sha;
+      if (cfg.branch) body.branch = cfg.branch;
+      await gh(cfg, "PUT", `/contents/${cfg.sub}${PUB.pasta}/planner.json`, body);
+      if (S !== ref || !isEditor()) return;
+      S.plannerBase = doc.atualizado;
+      S.plannerDirty = JSON.stringify(plannerData()) !== sig;
+      syncAvisou = false;
+      saveState();
+      setText("lastSaved", "Planner enviado ao site");
+      if (S.plannerDirty) agendarSync();
+    } catch (e) {
+      if (!syncAvisou) { syncAvisou = true; toast("Não consegui enviar o planner. Vou tentar de novo depois."); }
+    }
+  }
+
+  async function atualizarDaNuvem() {
+    await loadRemote();
+    renderPubStatus();
+    if (!REMOTE.ok && !isEditor()) return;
+    if (isEditor()) {
+      await syncPlanner();
+      await syncProgress();
+    } else applyRemoteState();
+    urlCache.clear();
+    renderChapterTable();
+    updateAll();
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) atualizarDaNuvem(); });
+
   // fora do modo editor, os números da estante vêm do publicado (sem gravar no navegador)
   function applyRemoteState() {
     if (!REMOTE.ok || !REMOTE.state || isEditor()) return;
-    S = mergeInto(Object.assign({}, S, REMOTE.state));
+    const done = S.done.map((v, i) => Math.max(v, Number(REMOTE.state.done && REMOTE.state.done[i]) || 0));
+    S = mergeInto(Object.assign({}, S, REMOTE.state, { done }));
     remoteView = true;
   }
 
@@ -3154,6 +3396,7 @@
     try { if (on) sessionStorage.setItem("akuEditor", "1"); else sessionStorage.removeItem("akuEditor"); } catch (e) {}
     if (!on) switchView("viewShelf");
     else if (!silent) switchView("viewPanel");
+    if (on && !silent) atualizarDaNuvem();
     if (!silent) toast(on ? "Modo editor ligado." : "Modo leitura: só a estante.", "ok");
   }
   function closeEditorBox() { $("editorBox").hidden = true; }
@@ -3193,14 +3436,7 @@
   { let on = false; try { on = sessionStorage.getItem("akuEditor") === "1"; } catch (e) {} setEditor(on, true); }
   // traz o que foi publicado; no modo leitura isso passa a valer na estante e no leitor
   renderPubStatus();
-  loadRemote().then(() => {
-    renderPubStatus();
-    if (!REMOTE.ok || isEditor()) return;
-    applyRemoteState();
-    urlCache.clear();
-    renderChapterTable();
-    updateAll();
-  });
+  atualizarDaNuvem();
 })();
 </script>
 </body>
