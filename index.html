@@ -971,6 +971,15 @@
       <button type="button" class="ghost" id="btnPubAll">Publicar tudo</button>
       <button type="button" class="ghost" id="btnPubCfg">Configurar publicação</button>
     </div>
+    <div class="field" style="margin-top:12px;max-width:340px">
+      <label for="pubCaps">Capítulos específicos (ex.: 1-3, 5, 8)</label>
+      <input type="text" id="pubCaps" placeholder="ex.: 1-3, 5, 8" autocomplete="off" autocapitalize="off" spellcheck="false" />
+    </div>
+    <div class="actions">
+      <button type="button" id="btnPubCaps">Publicar esses capítulos</button>
+      <button type="button" class="ghost" id="btnPubDel">Remover do site</button>
+    </div>
+    <p class="hint" id="pubStatus"></p>
     <p class="hint">Publicar envia as imagens deste navegador para o seu repositório no GitHub. Depois disso o site mostra os capítulos em qualquer aparelho. Só o que mudou é enviado.</p>
     <div class="stack-sm" id="pgChapters"></div>
   </section>
@@ -2878,6 +2887,7 @@
     };
   }
   function planText(p) {
+    if (p.remove) return p.nothing ? "Nenhum desses capítulos está publicado no site." : `${p.toDelete.length} página(s) serão removidas do site (cap. ${capRanges(p.goneList)}). As imagens deste navegador continuam aqui e podem ser publicadas de novo. ${p.unchanged} página(s) de outros capítulos continuam publicadas.`;
     if (p.nothing) return "Tudo já está publicado. Nada novo para enviar.";
     const parts = [];
     const mb = p.upload.reduce((a, i) => a + i.size, 0) / 1048576;
@@ -2923,7 +2933,7 @@
       plan.toDelete.forEach(rel => entries.push({ path: plan.prefix + rel, mode: "100644", type: "blob", sha: null }));
       prog(N / (N + 1), "Finalizando a publicação…");
       const t = await gh(cfg, "POST", "/git/trees", { base_tree: base, tree: entries });
-      const msg = `Publicar páginas: +${N}` + (plan.toDelete.length ? `, -${plan.toDelete.length}` : "");
+      const msg = plan.msg || (`Publicar páginas: +${N}` + (plan.toDelete.length ? `, -${plan.toDelete.length}` : ""));
       const c = await gh(cfg, "POST", "/git/commits", { message: msg, tree: t.sha, parents: [head] });
       await gh(cfg, "PATCH", `/git/refs/heads/${plan.branch}`, { sha: c.sha });
       prog(1, "Publicado.");
@@ -2934,12 +2944,108 @@
     REMOTE.state = { volEnds: plan.core.volEnds, chapterPages: plan.core.chapterPages, done: plan.core.done };
   }
 
+  // ---------- escolher capítulos / remover / status ----------
+  function capRanges(nums) {
+    const out = []; let i = 0;
+    while (i < nums.length) {
+      let j = i;
+      while (j + 1 < nums.length && nums[j + 1] === nums[j] + 1) j++;
+      out.push(j > i ? `${nums[i]}-${nums[j]}` : String(nums[i]));
+      i = j + 1;
+    }
+    return out.join(", ");
+  }
+  function parseCaps(txt) {
+    const t = String(txt || "").trim().toLowerCase().replace(/\s*[-–—]\s*/g, "-");
+    if (!t) throw localErr("Digite os capítulos. Exemplo: 1-3, 5, 8");
+    if (/^(todos|tudo)$/.test(t)) return range(1, TOTAL);
+    const set = new Set();
+    for (const part of t.split(/[,;\s]+/).filter(Boolean)) {
+      const m = /^(\d+)(?:-(\d+))?$/.exec(part);
+      if (!m) throw localErr(`Não entendi "${part}". Use números e intervalos, como 1-3, 5, 8.`);
+      const a = Number(m[1]), b = m[2] ? Number(m[2]) : a;
+      if (a < 1 || b > TOTAL || a > b) throw localErr(`Capítulo fora do intervalo (1 a ${TOTAL}): ${part}`);
+      for (let c = a; c <= b; c++) set.add(c);
+    }
+    return [...set].sort((x, y) => x - y);
+  }
+  function renderPubStatus() {
+    const per = {}; let n = 0;
+    Object.keys(REMOTE.files).forEach(k => { const c = Number(k.split("-")[0]); per[c] = 1; n++; });
+    const caps = Object.keys(per).map(Number).sort((a, b) => a - b);
+    setText("pubStatus", caps.length ? `No site agora: cap. ${capRanges(caps)} (${n} páginas).` : "Nada publicado no site ainda.");
+  }
+
+  // remover capítulos do site (as imagens deste navegador não são apagadas)
+  async function planRemove(caps, say) {
+    const cfg = pubCfg();
+    if (!cfg.repo) throw localErr("Informe o repositório em Configurar.");
+    if (!cfg.token) throw localErr("Informe o token do GitHub em Configurar.");
+    say("Conectando ao GitHub…");
+    const info = await gh(cfg, "GET", "");
+    const branch = cfg.branch || info.default_branch;
+    const headSha = (await gh(cfg, "GET", `/git/ref/heads/${branch}`)).object.sha;
+    const baseTree = (await gh(cfg, "GET", `/git/commits/${headSha}`)).tree.sha;
+    const tree = await gh(cfg, "GET", `/git/trees/${baseTree}?recursive=1`);
+    if (tree.truncated) throw localErr("O repositório é grande demais para conferir de uma vez.");
+    const prefix = cfg.sub + PUB.pasta + "/";
+    const remote = new Map();
+    tree.tree.forEach(e => { if (e.type === "blob" && e.path.startsWith(prefix)) remote.set(e.path.slice(prefix.length), e.sha); });
+    let old = null;
+    if (remote.has("manifesto.json")) {
+      try { old = JSON.parse(atob((await gh(cfg, "GET", `/git/blobs/${remote.get("manifesto.json")}`)).content.replace(/\s/g, ""))); } catch (e) {}
+    }
+    const oldWide = new Set(old && old.wide || []);
+    const capSet = new Set(caps), toDelete = [], files = {}, gone = new Set();
+    remote.forEach((sha, rel) => {
+      const m = PAGE_RE.exec(rel);
+      if (!m) return;
+      const c = Number(m[1]);
+      if (capSet.has(c)) { toDelete.push(rel); gone.add(c); }
+      else files[`${c}-${Number(m[2])}`] = rel;
+    });
+    const keys = Object.keys(files).sort((a, b) => { const [ac, ap] = a.split("-").map(Number), [bc, bp] = b.split("-").map(Number); return ac - bc || ap - bp; });
+    const sortedFiles = {};
+    keys.forEach(k => { sortedFiles[k] = files[k]; });
+    const done = Array(TOTAL).fill(0);
+    keys.forEach(k => { const c = Number(k.split("-")[0]); if (c >= 1 && c <= TOTAL) done[c - 1]++; });
+    const core = {
+      volEnds: S.volEnds,
+      chapterPages: S.chapterPages,
+      done: done.map((v, i) => Math.min(v, S.chapterPages[i])),
+      files: sortedFiles,
+      wide: keys.filter(k => oldWide.has(k))
+    };
+    const goneList = [...gone].sort((a, b) => a - b);
+    return {
+      cfg, branch, headSha, baseTree, prefix, upload: [], toDelete, skipped: [], core, remove: true, goneList,
+      unchanged: keys.length, nothing: !toDelete.length,
+      msg: toDelete.length ? `Remover do site: cap. ${capRanges(goneList)}` : ""
+    };
+  }
+
+  function pubFromInput(mode) {
+    let caps;
+    try { caps = parseCaps($("pubCaps").value); }
+    catch (e) {
+      PUBJOB = null;
+      $("pubBox").hidden = false;
+      $("btnPubGo").hidden = true;
+      setText("pubScope", "");
+      pubBar(0);
+      setMsg("pubMsg", e.message, "warn");
+      return;
+    }
+    openPublish(caps, `capítulo(s) ${capRanges(caps)}`, mode);
+  }
+
   // ---------- telas da publicação ----------
   let PUBJOB = null;
   function pubBar(f) { $("pubFill").style.width = Math.round(Math.max(0, Math.min(1, f)) * 100) + "%"; }
-  async function openPublish(caps, label) {
-    const job = PUBJOB = { plan: null, busy: false };
-    setText("pubScope", "Escopo: " + label);
+  async function openPublish(caps, label, mode) {
+    const job = PUBJOB = { plan: null, busy: false, remove: mode === "remove" };
+    setText("pubScope", (job.remove ? "Remover do site: " : "Escopo: ") + label);
+    $("btnPubGo").textContent = job.remove ? "Remover do site" : "Publicar";
     $("pubBox").hidden = false;
     $("btnPubGo").hidden = true;
     pubBar(0);
@@ -2947,7 +3053,7 @@
     if (!cfg.repo || !cfg.token) { setMsg("pubMsg", "Falta configurar o repositório e o token deste aparelho. Toque em Configurar.", "warn"); return; }
     setMsg("pubMsg", "Conferindo o que mudou…");
     try {
-      const plan = await planPublish(caps, t => { if (PUBJOB === job) setMsg("pubMsg", t); });
+      const plan = await (job.remove ? planRemove : planPublish)(caps, t => { if (PUBJOB === job) setMsg("pubMsg", t); });
       if (PUBJOB !== job) return;
       job.plan = plan;
       setMsg("pubMsg", planText(plan), plan.nothing ? "ok" : "");
@@ -2961,8 +3067,14 @@
     $("btnPubGo").hidden = true;
     try {
       await runPublish(job.plan, (f, t) => { pubBar(f); setMsg("pubMsg", t); });
-      setMsg("pubMsg", "Publicado. O GitHub Pages leva cerca de 1 minuto para atualizar o site; depois é só abrir em qualquer aparelho.", "ok");
-      toast("Publicado no GitHub.", "ok");
+      renderPubStatus();
+      if (job.plan.remove) {
+        setMsg("pubMsg", "Removido. O site deixa de mostrar esses capítulos em cerca de 1 minuto.", "ok");
+        toast("Removido do site.", "ok");
+      } else {
+        setMsg("pubMsg", "Publicado. O GitHub Pages leva cerca de 1 minuto para atualizar o site; depois é só abrir em qualquer aparelho.", "ok");
+        toast("Publicado no GitHub.", "ok");
+      }
     } catch (e) {
       setMsg("pubMsg", ghErr(e) + " O que já foi enviado em lotes anteriores ficou salvo: pode tentar de novo.", "warn");
       $("btnPubGo").hidden = false;
@@ -2971,6 +3083,8 @@
   });
   on("btnPubVol", "click", () => { const r = volRange(PG.vol); openPublish(range(r.start, r.end), `Volume ${PG.vol} (caps ${r.start}–${r.end})`); });
   on("btnPubAll", "click", () => openPublish(range(1, TOTAL), "todos os capítulos"));
+  on("btnPubCaps", "click", () => pubFromInput("publish"));
+  on("btnPubDel", "click", () => pubFromInput("remove"));
   on("btnPubClose", "click", () => { $("pubBox").hidden = true; });
   on("pubBox", "click", e => { if (e.target === $("pubBox")) $("pubBox").hidden = true; });
 
@@ -3078,7 +3192,9 @@
   setInterval(updateAll, 60000);
   { let on = false; try { on = sessionStorage.getItem("akuEditor") === "1"; } catch (e) {} setEditor(on, true); }
   // traz o que foi publicado; no modo leitura isso passa a valer na estante e no leitor
+  renderPubStatus();
   loadRemote().then(() => {
+    renderPubStatus();
     if (!REMOTE.ok || isEditor()) return;
     applyRemoteState();
     urlCache.clear();
