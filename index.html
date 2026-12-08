@@ -424,7 +424,7 @@
   body.read-only #viewPanel, body.read-only #viewPages { display: none !important; }
   body.read-only .tab:not([data-view="viewShelf"]) { display: none !important; }
   body.read-only .hdr-actions > button:not(#btnEditor), body.read-only .hdr-actions > .saved, body.read-only .hdr-actions > input { display: none !important; }
-  body.read-only #btnToggleVols, body.read-only #volsPanel, body.read-only #btnDir, body.read-only .vol-card button[data-act="pages"] { display: none !important; }
+  body.read-only #btnToggleVols, body.read-only #volsPanel, body.read-only .vol-card button[data-act="pages"] { display: none !important; }
 
   /* publicação */
   .pub-bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
@@ -1168,7 +1168,7 @@
   function defaultState() {
     return {
       done: Array(TOTAL).fill(0), chapterPages: [...DEFAULT_CHAPTER_PAGES], volEnds: [...DEFAULT_VOL_ENDS],
-      minutosPorPag: 8, offPeriods: [], goals: [], plans: [], log: {}, rtl: false, readDirV2: true
+      minutosPorPag: 8, offPeriods: [], goals: [], plans: [], log: {}, rtl: true, readDirV3: true
     };
   }
   let S = defaultState();
@@ -1192,7 +1192,9 @@
     if (!Array.isArray(out.goals)) out.goals = [];
     delete out.tomb;
     out.minutosPorPag = Number(out.minutosPorPag) > 0 ? Number(out.minutosPorPag) : 8;
-    if (!out.readDirV2) { out.rtl = false; out.readDirV2 = true; }
+    // mangá lê da direita para a esquerda: a primeira troca de versão põe esse padrão (o botão continua trocando)
+    // (confere o que foi salvo, não os padrões: os padrões já trazem readDirV3)
+    if (!p.readDirV3) { out.rtl = true; out.readDirV3 = true; }
     return out;
   }
 
@@ -1907,19 +1909,23 @@
     }
     if (changed) { try { lsSet(DIMKEY, JSON.stringify(m)); } catch (e) {} }
     if (id !== RD.layoutId) return;
-    let cur = [];
+    // cada capítulo começa numa página dupla nova: páginas só se juntam dentro do mesmo capítulo
+    // (capítulo com número ímpar de páginas deixa a última com a outra metade em branco)
+    let cur = [], curCap = null;
     const pushPair = arr => spreads.push({ a: arr[0], b: arr[1] || null, wide: false });
+    const flush = () => { if (cur.length) { pushPair(cur); cur = []; } };
     for (const pg of pages) {
+      if (pg.cap !== curCap) { flush(); curCap = pg.cap; }
       if (VIEW.single) { spreads.push({ a: pg, b: null, wide: pg.wide }); continue; }
       if (pg.wide) {
-        if (cur.length) { pushPair(cur); cur = []; }
+        flush();
         spreads.push({ a: pg, b: null, wide: true });
       } else {
         cur.push(pg);
-        if (cur.length === 2) { pushPair(cur); cur = []; }
+        if (cur.length === 2) flush();
       }
     }
-    if (cur.length) pushPair(cur);
+    flush();
     RD.spreads = spreads;
   }
   // lado esquerdo e direito de uma folha, conforme a direção de leitura
