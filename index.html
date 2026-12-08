@@ -414,7 +414,7 @@
   /* modo leitura: só a estante e o leitor; o resto fica oculto */
   body.read-only #viewPanel, body.read-only #viewPages { display: none !important; }
   body.read-only .tab:not([data-view="viewShelf"]) { display: none !important; }
-  body.read-only .hdr-actions > button:not(#btnEditor):not(#btnCloudLogin):not(#btnForceUpload), body.read-only .hdr-actions > .saved:not(#cloudStatus), body.read-only .hdr-actions > input { display: none !important; }
+  body.read-only .hdr-actions > button:not(#btnEditor):not(#btnCloudLogin):not(#btnForceUpload):not(#btnCloudCheck), body.read-only .hdr-actions > .saved:not(#cloudStatus), body.read-only .hdr-actions > input { display: none !important; }
   body.read-only #btnToggleVols, body.read-only #volsPanel, body.read-only #btnDir, body.read-only .vol-card button[data-act="pages"] { display: none !important; }
 </style>
 </head>
@@ -573,6 +573,7 @@
     <button type="button" class="ghost small" id="btnEditor">Modo editor</button>
     <button type="button" class="ghost small" id="btnCloudLogin" hidden>Entrar com Google</button>
     <button type="button" class="ghost small" id="btnForceUpload">Enviar imagens</button>
+    <button type="button" class="ghost small" id="btnCloudCheck">Buscar na nuvem</button>
     <button type="button" class="ghost small" id="btnExport">Backup</button>
     <button type="button" class="ghost small" id="btnImport">Restaurar</button>
     <button type="button" class="danger" id="btnReset">Apagar dados</button>
@@ -965,6 +966,15 @@
     <div class="stack-sm" id="pgChapters"></div>
   </section>
 </main>
+
+<!-- Diagnóstico da nuvem -->
+<div class="modal" id="diagBox" hidden>
+  <div class="modal-card">
+    <h2>Busca na nuvem</h2>
+    <pre id="diagText" style="white-space:pre-wrap;color:var(--bone);font-size:.85rem;margin:0;font-family:var(--sans)"></pre>
+    <div class="actions"><button type="button" class="ghost" id="btnCloseDiag">Fechar</button></div>
+  </div>
+</div>
 
 <!-- Backup -->
 <div class="modal" id="exportBox" hidden>
@@ -2992,6 +3002,50 @@
       }
     }
   }
+  // ---------- buscar na nuvem: consulta o servidor direto e mostra o que existe nesta conta ----------
+  function diagShow(lines) { $("diagText").textContent = lines.join("\n"); $("diagBox").hidden = false; }
+  async function cloudBuscar() {
+    const L = [];
+    L.push(`Aparelho: ${/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? "celular/tablet" : "computador"}`);
+    L.push(`Conta usada aqui: ${CLOUD.who || "nenhuma (este aparelho não entrou em conta)"}`);
+    if (!CLOUD.db || !CLOUD.uid) {
+      L.push("Resultado: não há conexão com a nuvem neste aparelho. Entre com Google ou abra o tracker pelo claude.ai.");
+      diagShow(L);
+      return;
+    }
+    L.push(`Caminho: ${String(CLOUD.who).startsWith("Claude") ? "claude.ai (conta Claude)" : "arquivo (conta Google)"}`);
+    L.push(`Pasta consultada: ${CLOUD_ROOT()}`);
+    setCloudStatus("Buscando na nuvem…");
+    try {
+      const prog = await CLOUD.db.doc(`${CLOUD_ROOT()}/progress`).get({ source: "server" });
+      if (prog.exists) {
+        const d = prog.data() || {};
+        L.push(`Progresso na nuvem: sim (${(d.goals || []).length} objetivos, ${Object.keys(d.log || {}).length} dias com registro)`);
+      } else L.push("Progresso na nuvem: não existe nesta conta");
+    } catch (e) { L.push(`Progresso na nuvem: ERRO ${e.code || e.message}`); }
+    try {
+      const snap = await CLOUD.db.collection(CLOUD_ROOT()).get({ source: "server" });
+      let caps = 0, pags = 0;
+      snap.docs.forEach(d => {
+        if (/^cap-\d+$/.test(d.id)) { caps++; pags += Object.keys((d.data() || {}).pages || {}).length; }
+      });
+      L.push(`Capítulos com páginas na nuvem: ${caps} · páginas listadas: ${pags}`);
+    } catch (e) { L.push(`Lista de capítulos na nuvem: ERRO ${e.code || e.message}`); }
+    try {
+      const imgs = await CLOUD.db.collection(`imagens/${CLOUD.uid}/fotos`).get({ source: "server" });
+      L.push(`Imagens guardadas nesta conta: ${imgs.size}`);
+    } catch (e) { L.push(`Imagens na nuvem: ERRO ${e.code || e.message}`); }
+    try {
+      const local = await countLocalImages();
+      L.push(`Imagens salvas neste aparelho: ${local}`);
+    } catch (e) { L.push("Imagens neste aparelho: não consegui contar"); }
+    L.push(`Páginas que este aparelho enxerga na nuvem: ${cloudPageCount()}`);
+    setCloudStatus(`Busca concluída · ${cloudPageCount()} na nuvem`);
+    diagShow(L);
+  }
+  on("btnCloudCheck", "click", cloudBuscar);
+  on("btnCloseDiag", "click", () => { $("diagBox").hidden = true; });
+
   // configuração do Firebase (fora do Claude). Cole aqui os dados do seu projeto.
   const FIREBASE_CONFIG = window.AKU_FIREBASE_CONFIG || {
     apiKey: "AIzaSyAfkia6Vq_sL1NmYVB0no8BKZotQ6UCIiw",
