@@ -2667,7 +2667,7 @@
     return `users/${CLOUD.uid}/pages/${c}-${p}`;
   }
   function firestoreImagePath(c, p) {
-    return `${CLOUD_ROOT()}/img-${c}-${p}`;
+    return `imagens/${CLOUD.uid}/fotos/${c}-${p}`;
   }
   async function storageGetURL(path) {
     if (!CLOUD.storage) return null;
@@ -2718,7 +2718,7 @@
     }
   }
   async function firestoreSaveImage(c, p, blob) {
-    const safe = await maybeCompress(blob, 450 * 1024);
+    const safe = await maybeCompress(blob, 200 * 1024);
     const b64 = await blobToBase64(safe);
     // Firestore doc limit 1 MiB; base64 ~4/3 size
     if (b64.length > 900000) {
@@ -2739,7 +2739,7 @@
   async function firestoreLoadImage(key) {
     // key = "cap-page"
     if (!CLOUD.db) return null;
-    const snap = await CLOUD.db.doc(`${CLOUD_ROOT()}/img-${key}`).get();
+    const snap = await CLOUD.db.doc(`imagens/${CLOUD.uid}/fotos/${key}`).get();
     if (!snap.exists) return null;
     const d = snap.data() || {};
     if (!d.b64) return null;
@@ -2802,6 +2802,7 @@
   }
   function scheduleRetry() { clearTimeout(CLOUD.retryTimer); CLOUD.retryTimer = setTimeout(queueUpload, 20000); }
   // Backend de imagens: Storage (se existir) OU Firestore (sempre que houver db autenticado)
+  // imagens nunca vão para o Firestore: só para o Storage do Firebase (ou para o armazenamento do Claude)
   function hasImageBackend() { return !!(CLOUD.assets || CLOUD.storage || CLOUD.db); }
   async function queueUpload() {
     if (!CLOUD.synced || !hasImageBackend()) return;
@@ -2881,7 +2882,9 @@
         } else if (CLOUD.db) {
           CLOUD.pages[c][p] = await firestoreSaveImage(c, p, blob);
         } else {
-          throw new Error("sem backend de imagens");
+          const e = new Error("sem armazenamento de imagens");
+          e.code = "no_storage";
+          throw e;
         }
         uploaded++;
         touched.add(c);
@@ -2891,8 +2894,12 @@
         lastErr = e;
         console.warn("upload", c, p, e);
         const code = String((e && (e.code || e.message)) || e || "");
+        if (/no_storage|sem armazenamento/i.test(code)) {
+          setCloudStatus("Não há onde guardar as imagens. Confira a conexão com o Firebase.", "warn");
+          break;
+        }
         if (/permission|Permission|unauthorized|PERMISSION/i.test(code)) {
-          setCloudStatus("Sem permissão no Firestore para imagens. Publique as regras (data/users/{uid}/**).", "warn");
+          setCloudStatus("Sem permissão no Firestore para imagens. Publique as regras de imagens/{uid}/**.", "warn");
           break;
         }
         if (/quota/i.test(code)) {
@@ -3042,10 +3049,7 @@
         await loadScript(FB_SDK + "firebase-auth-compat.js");
         await loadScript(FB_SDK + "firebase-firestore-compat.js");
       }
-      // Storage é opcional — se não existir no projeto, usamos Firestore para as imagens
-      try {
-        if (!firebase.storage) await loadScript(FB_SDK + "firebase-storage-compat.js");
-      } catch (e) {}
+      // sem Storage: só o Firestore (progresso). As imagens ficam em cada aparelho.
     } catch (e) {
       setCloudStatus("Não consegui carregar a nuvem. Dados só neste aparelho.", "warn");
       return;
@@ -3064,9 +3068,7 @@
       btn.hidden = true;
       if (CLOUD.started) return;
       CLOUD.started = true;
-      let storage = null;
-      try { storage = firebase.storage ? firebase.storage(app) : null; } catch (e) { storage = null; }
-      startCloud(fdb, null, user.uid, storage);
+      startCloud(fdb, null, user.uid, null);
     });
   }
   async function cloudInit() {
