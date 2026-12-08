@@ -819,6 +819,28 @@
       <div class="field"><label for="minutosPorPag">Tempo médio por página (min)</label><input type="number" id="minutosPorPag" min="0.5" step="0.5" /></div>
       <div class="field"><label for="diasOffCount">Dias off cadastrados</label><input type="text" id="diasOffCount" readonly /></div>
     </div>
+    <div class="grid">
+      <div class="field"><label for="ritmoModo">Velocidade usada na previsão</label>
+        <select id="ritmoModo">
+          <option value="medido">Medida (média do período)</option>
+          <option value="paginas">Páginas por dia (manual)</option>
+          <option value="capitulos">Capítulos por dia (manual)</option>
+        </select>
+      </div>
+      <div class="field" id="ritmoValorWrap" hidden><label for="ritmoValor" id="ritmoValorLabel">Páginas por dia útil</label><input type="number" id="ritmoValor" min="0.1" step="0.1" inputmode="decimal" /></div>
+      <div class="field" id="ritmoPeriodoWrap"><label for="ritmoPeriodo">Período da média</label>
+        <select id="ritmoPeriodo">
+          <option value="7">Últimos 7 dias</option>
+          <option value="14">Últimas 2 semanas</option>
+          <option value="30">Últimos 30 dias</option>
+          <option value="60">Últimos 60 dias</option>
+          <option value="90">Últimos 90 dias</option>
+          <option value="0">Todo o histórico</option>
+          <option value="custom">Personalizado (dias)</option>
+        </select>
+      </div>
+      <div class="field" id="ritmoDiasWrap" hidden><label for="ritmoDias">Quantos dias</label><input type="number" id="ritmoDias" min="1" step="1" inputmode="numeric" /></div>
+    </div>
 
     <div class="section-divider">
       <div class="section-title"><span class="dot"></span><span>Para terminar o Capítulo <span id="estCapNum">1</span></span></div>
@@ -1234,7 +1256,8 @@
   function defaultState() {
     return {
       done: Array(TOTAL).fill(0), chapterPages: [...DEFAULT_CHAPTER_PAGES], volEnds: [...DEFAULT_VOL_ENDS],
-      minutosPorPag: 8, offPeriods: [], goals: [], plans: [], log: {}, rtl: true, readDirV3: true
+      minutosPorPag: 8, offPeriods: [], goals: [], plans: [], log: {}, rtl: true, readDirV3: true,
+      ritmo: { modo: "medido", pags: 10, caps: 0.5, at: 0, periodo: "14", dias: 14 }
     };
   }
   let S = defaultState();
@@ -1258,6 +1281,10 @@
     if (!Array.isArray(out.goals)) out.goals = [];
     delete out.tomb;
     out.minutosPorPag = Number(out.minutosPorPag) > 0 ? Number(out.minutosPorPag) : 8;
+    if (!out.ritmo || typeof out.ritmo !== "object") out.ritmo = { modo: "medido", pags: 10, caps: 0.5, at: 0, periodo: "14", dias: 14 };
+    if (!["7", "14", "30", "60", "90", "0", "custom"].includes(String(out.ritmo.periodo))) out.ritmo.periodo = "14";
+    if (!(Number(out.ritmo.dias) > 0)) out.ritmo.dias = 14;
+    if (!["medido", "paginas", "capitulos"].includes(out.ritmo.modo)) out.ritmo.modo = "medido";
     // mangá lê da direita para a esquerda: a primeira troca de versão põe esse padrão (o botão continua trocando)
     // (confere o que foi salvo, não os padrões: os padrões já trazem readDirV3)
     if (!p.readDirV3) { out.rtl = true; out.readDirV3 = true; }
@@ -1454,15 +1481,74 @@
     }
     return n;
   }
-  function ritmoPorDia() {
-    let n = 0, sum = 0, iso = addDays(todayISO(), -13);
-    for (let i = 0; i < 14; i++) {
+  // dias considerados na média: o período escolhido, ou o número personalizado, ou todo o histórico (0)
+  function periodoDias() {
+    const r = S.ritmo || {};
+    if (r.periodo === "custom") return Math.max(1, Math.round(Number(r.dias) || 14));
+    return Math.max(0, Math.round(Number(r.periodo) || 0));
+  }
+  function periodoRotulo() {
+    const n = periodoDias();
+    return n === 0 ? "todo o histórico" : `últimos ${n} dia${n === 1 ? "" : "s"}`;
+  }
+  // média de páginas por dia útil no período (dias sem trabalho e dias off não entram)
+  function ritmoPorDia(dias) {
+    const hoje = todayISO();
+    let start;
+    if (dias > 0) start = addDays(hoje, -(dias - 1));
+    else { const keys = Object.keys(S.log).sort(); start = keys.length ? keys[0] : hoje; }
+    let n = 0, sum = 0, iso = start;
+    for (let i = 0; i < 5000 && iso <= hoje; i++) {
       if (!isOff(iso)) { n++; sum += pagesOn(iso); }
       iso = addDays(iso, 1);
     }
     if (n === 0 || sum === 0) return null;
     return Math.max(1, sum / n);
   }
+  // velocidade para a previsão: medida no período escolhido ou manual, em páginas ou em capítulos por dia útil
+  function velocidadeDia() {
+    const r = S.ritmo || { modo: "medido" };
+    const medido = ritmoPorDia(periodoDias());
+    const fmt1 = x => (Math.round(x * 10) / 10).toFixed(1).replace(".", ",");
+    if (r.modo === "paginas" && r.pags > 0) return { valor: r.pags, origem: `${fmt1(r.pags)} págs./dia útil (manual)` };
+    if (r.modo === "capitulos" && r.caps > 0) {
+      const media = totalPagesBook() / TOTAL;
+      return { valor: r.caps * media, origem: `${fmt1(r.caps)} cap./dia útil (manual) ≈ ${fmt1(r.caps * media)} págs./dia` };
+    }
+    if (medido) return { valor: medido, origem: `${fmt1(medido)} págs./dia útil (${periodoRotulo()})` };
+    return { valor: 10, origem: "estimativa de 10 págs./dia útil (sem importações recentes)" };
+  }
+  // mostra no formulário a velocidade escolhida
+  function renderRitmoForm() {
+    const r = S.ritmo || { modo: "medido" };
+    setVal("ritmoModo", r.modo);
+    const manual = r.modo !== "medido";
+    $("ritmoValorWrap").hidden = !manual;
+    $("ritmoPeriodoWrap").hidden = manual;
+    setVal("ritmoPeriodo", String(r.periodo || "14"));
+    $("ritmoDiasWrap").hidden = manual || r.periodo !== "custom";
+    setVal("ritmoDias", r.dias || 14);
+    if (manual) {
+      setText("ritmoValorLabel", r.modo === "capitulos" ? "Capítulos por dia útil" : "Páginas por dia útil");
+      setVal("ritmoValor", r.modo === "capitulos" ? r.caps : r.pags);
+    }
+  }
+  function setRitmo(patch) {
+    S.ritmo = { ...(S.ritmo || { modo: "medido", pags: 10, caps: 0.5 }), ...patch, at: Date.now() };
+    renderRitmoForm();
+    updateAll();
+  }
+  on("ritmoModo", "change", () => setRitmo({ modo: $("ritmoModo").value }));
+  on("ritmoPeriodo", "change", () => setRitmo({ periodo: $("ritmoPeriodo").value }));
+  on("ritmoDias", "input", () => { const v = Math.round(Number($("ritmoDias").value)); if (v > 0) setRitmo({ dias: v }); });
+  on("ritmoValor", "input", () => {
+    const v = Number($("ritmoValor").value);
+    if (!(v > 0)) return;
+    const r = S.ritmo || {};
+    if (r.modo === "capitulos") setRitmo({ caps: v });
+    else if (r.modo === "paginas") setRitmo({ pags: v });
+  });
+
   function nextGoal(maxDays) {
     const t = todayISO();
     for (let i = 1; i <= maxDays; i++) {
@@ -1681,6 +1767,7 @@
     const totalObra = totalPagesBook(), feitas = totalDone();
 
     setVal("minutosPorPag", S.minutosPorPag);
+    renderRitmoForm();
     const vol = volRange(volOfCap(cap));
     let volTotal = 0, volDone = 0;
     for (let c = vol.start; c <= vol.end; c++) { volTotal += S.chapterPages[c - 1]; volDone += S.done[c - 1]; }
@@ -1705,16 +1792,19 @@
     setText("pctCaps", pctCaps.toFixed(1) + "%");
     $("barCaps").style.width = pctCaps + "%";
 
-    // previsão com o ritmo real (páginas importadas por dia útil, últimas 2 semanas)
-    const rit = ritmoPorDia();
-    const ritmo = rit || 10;
-    setText("ritmoTxt", rit ? `${fmt(Math.round(rit * 10) / 10)} págs./dia útil (últimas 2 semanas)` : "estimativa de 10 págs./dia útil (sem importações recentes)");
+    // previsão com o ritmo escolhido (páginas importadas por dia útil, no período da média)
+    const vel = velocidadeDia();
+    const ritmo = vel.valor;
+    setText("ritmoTxt", vel.origem);
     const restCapPags = Math.max(0, totalCap - doneCap);
     const restObra = Math.max(0, totalObra - feitas);
     const workCap = Math.ceil(restCapPags / ritmo), workObra = Math.ceil(restObra / ritmo);
+    // se a meta de hoje já foi cumprida, o que falta começa amanhã; senão, conta a partir de hoje
     const now = new Date();
-    const simCap = addWorkingDays(now, workCap);
-    const simObra = addWorkingDays(now, workObra);
+    const hojeCumprido = pagesOn(todayISO()) >= ritmo;
+    const inicio = hojeCumprido ? new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) : now;
+    const simCap = addWorkingDays(inicio, workCap);
+    const simObra = addWorkingDays(inicio, workObra);
     PROJ.capEnd = restCapPags === 0 ? null : toISO(simCap.date);
     PROJ.obraEnd = restObra === 0 ? todayISO() : toISO(simObra.date);
 
@@ -1722,7 +1812,7 @@
     setText("capRestPags", `${restCapPags} págs.`);
     setText("capRestCapsPct", `de ${totalCap} páginas (${totalCap ? Math.round((restCapPags / totalCap) * 100) : 0}%)`);
     setText("capHoras", formatarHoras(restCapPags * S.minutosPorPag));
-    setText("capDias", workCap === 0 ? "Concluído" : `${workCap} dia${workCap > 1 ? "s" : ""} útil${workCap > 1 ? "eis" : ""}`);
+    setText("capDias", workCap === 0 ? "Concluído" : `${workCap} ${workCap === 1 ? "dia útil" : "dias úteis"}`);
     setText("capData", restCapPags === 0 ? "Hoje" : `previsto: ${fmtBRDate(simCap.date)}`);
     const totalMinObra = restObra * S.minutosPorPag;
     setText("obraRestPags", `${fmt(restObra)} págs.`);
@@ -1730,7 +1820,7 @@
     setText("obraHoras", formatarHoras(totalMinObra));
     setText("obraHorasSub", `~${(totalMinObra / 60 / 24).toFixed(1).replace(".", ",")} dias inteiros de tela`);
     setText("obraData", restObra === 0 ? "Hoje" : fmtBRDate(simObra.date));
-    setText("obraDiasDetalhe", `${workObra} dia${workObra !== 1 ? "s" : ""} útil${workObra !== 1 ? "eis" : ""}` + (simObra.offSkipped ? ` (+${simObra.offSkipped} off pulados)` : ""));
+    setText("obraDiasDetalhe", `${workObra} ${workObra === 1 ? "dia útil" : "dias úteis"}` + (simObra.offSkipped ? ` (+${simObra.offSkipped} off pulados)` : ""));
     let offsAhead = 0;
     { let iso = todayISO(); for (let g = 0; g < 400; g++) { if (isOff(iso)) offsAhead++; iso = addDays(iso, 1); } }
     setVal("diasOffCount", `${offsAhead} dia${offsAhead !== 1 ? "s" : ""} off cadastrado${offsAhead !== 1 ? "s" : ""}`);
@@ -3797,7 +3887,7 @@
 
   // ---------- planner compartilhado (paginas/planner.json) ----------
   function plannerData() {
-    return { goals: S.goals, plans: S.plans, offPeriods: S.offPeriods, minutosPorPag: S.minutosPorPag, log: S.log };
+    return { goals: S.goals, plans: S.plans, offPeriods: S.offPeriods, minutosPorPag: S.minutosPorPag, ritmo: S.ritmo, log: S.log };
   }
   function plannerVazio() {
     return !S.goals.length && !S.plans.length && !S.offPeriods.length && !Object.keys(S.log).length && S.minutosPorPag === 8;
@@ -3823,6 +3913,8 @@
     });
     S.log = log;
     if (!juntar && Number(c.minutosPorPag) > 0) S.minutosPorPag = Number(c.minutosPorPag);
+    // a velocidade vale a mais recente, quer seja juntada quer substituída
+    if (c.ritmo && typeof c.ritmo === "object" && ((c.ritmo.at || 0) > ((S.ritmo && S.ritmo.at) || 0) || !juntar)) S.ritmo = { ...c.ritmo };
   }
 
   let syncTimer = null, syncRun = null, syncAvisou = false;
