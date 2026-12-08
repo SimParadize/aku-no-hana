@@ -2589,7 +2589,8 @@
   function setCloudStatus(txt, tone) {
     const el = $("cloudStatus");
     if (!el) return;
-    el.textContent = txt;
+    // mostra com qual conta este aparelho está: se PC e celular mostrarem contas diferentes, não se enxergam
+    el.textContent = CLOUD.who ? `${txt} · conta ${CLOUD.who}` : txt;
     el.className = "saved" + (tone ? " " + tone : "");
   }
   function cloudPageCount() { return Object.values(CLOUD.pages).reduce((a, m) => a + Object.keys(m || {}).length, 0); }
@@ -3010,11 +3011,12 @@
     });
   }
   // liga a sincronização com quem está entrando (Claude ou Firebase)
-  function startCloud(db, assets, uid, storage) {
+  function startCloud(db, assets, uid, storage, who) {
     CLOUD.db = db;
     CLOUD.assets = assets || null;
     CLOUD.storage = storage || null;
     CLOUD.uid = String(uid);
+    CLOUD.who = `${who || "?"} ${String(uid).slice(0, 6)}`;
     setCloudStatus("Conectando à nuvem…");
     CLOUD.timer = setTimeout(() => {
       if (!CLOUD.synced) setCloudStatus("Ainda sem resposta da nuvem. Dados salvos neste aparelho.", "warn");
@@ -3033,7 +3035,7 @@
     try {
       const [db, user, assets] = await Promise.all([claude.use("db"), claude.use("user"), claude.use("assets")]);
       if (!db || !user) { setCloudStatus("Sem conta: dados só neste aparelho", "warn"); return; }
-      startCloud(db, assets, await user.id());
+      startCloud(db, assets, await user.id(), null, "Claude");
     } catch (e) {
       setCloudStatus("Só neste aparelho", "warn");
     }
@@ -3059,16 +3061,21 @@
     const fdb = firebase.firestore(app);
     const btn = $("btnCloudLogin");
     btn.hidden = false;
+    // no celular o popup costuma ser bloqueado: nesse caso entra por redirecionamento
+    const provider = new firebase.auth.GoogleAuthProvider();
+    auth.getRedirectResult().catch(() => {});
     btn.addEventListener("click", () => {
-      auth.signInWithPopup(new firebase.auth.GoogleAuthProvider())
-        .catch(() => setCloudStatus("Não consegui entrar com Google", "warn"));
+      auth.signInWithPopup(provider).catch(err => {
+        if (err && /popup|unsupported|environment/i.test(String(err.code || ""))) return auth.signInWithRedirect(provider);
+        setCloudStatus("Não consegui entrar com Google", "warn");
+      });
     });
     auth.onAuthStateChanged(user => {
       if (!user) { setCloudStatus("Entre com Google para sincronizar", "warn"); return; }
       btn.hidden = true;
       if (CLOUD.started) return;
       CLOUD.started = true;
-      startCloud(fdb, null, user.uid, null);
+      startCloud(fdb, null, user.uid, null, "Google");
     });
   }
   async function cloudInit() {
