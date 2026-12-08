@@ -231,6 +231,15 @@
   .book.wide .half.left, .book.wide .spine { display: none; }
   .book.wide .half.right { left: 0; right: auto; width: 100%; }
   .book.wide .half.right::after { background: none; }
+  /* página única (celular): só uma página por vez, em pé; paisagem continua ocupando a largura toda */
+  .book.single { width: min(92vw, 520px); aspect-ratio: .7; }
+  .book.single.wide { width: min(92vw, 860px); aspect-ratio: 1.36; }
+  .book.single .half.left, .book.single .spine { display: none; }
+  .book.single .half.right { left: 0; right: auto; width: 100%; }
+  .book.single .half.right::after { background: none; }
+  .book.single .cover { width: 100%; }
+  .book.single.closed { transform: none; }
+  #viewMode { min-width: 0; width: auto; }
   .half::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 4; }
   .half.left::after { background: linear-gradient(to left, rgba(0, 0, 0, .38), transparent 16%); }
   .half.right::after { background: linear-gradient(to right, rgba(0, 0, 0, .38), transparent 16%); }
@@ -918,6 +927,7 @@
       <div class="reader-tools">
         <button type="button" class="ghost small" id="btnBackShelf">← Estante</button>
         <select id="readerChap" aria-label="Ir para capítulo"></select>
+        <select id="viewMode" aria-label="Modo de leitura"><option value="full">Livro completo</option><option value="single">Página única</option></select>
         <button type="button" class="ghost small" id="btnDir"></button>
       </div>
     </div>
@@ -948,10 +958,13 @@
       <span class="pg-indicator" id="pgIndicator"></span>
       <button type="button" id="btnNextPg">Próxima →</button>
     </div>
-    <div class="actions" style="justify-content:center">
+    <div class="actions" style="justify-content:center;align-items:center">
       <button type="button" class="ghost small" id="btnCoverToggle">Abrir livro</button>
+      <label for="gotoPg" class="hint" style="margin:0">Ir para a página</label>
+      <input type="number" id="gotoPg" min="1" step="1" inputmode="numeric" placeholder="nº" autocomplete="off" style="width:84px" />
+      <button type="button" class="small" id="btnGotoPg">Ir</button>
     </div>
-    <p class="reader-hint">Setas do teclado viram páginas. Clique na página da direita para avançar e na da esquerda para voltar. Imagens em paisagem ocupam a página dupla inteira.</p>
+    <p class="reader-hint">Setas do teclado viram páginas. Clique na página da direita para avançar e na da esquerda para voltar. Imagens em paisagem ocupam a página dupla inteira. Em "Página única", toque na borda esquerda para voltar e no resto da página para avançar.</p>
   </section>
 </main>
 
@@ -1730,7 +1743,7 @@
     const db = await openDB();
     return new Promise((res, rej) => {
       const tx = db.transaction("pages", "readwrite");
-      const req = tx.objectStore("pages").openCursor(IDBKeyRange.bound(`${cap}-`, `${cap}- `));
+      const req = tx.objectStore("pages").openCursor(IDBKeyRange.bound(`${cap}-`, `${cap}-￿`));
       req.onsuccess = () => { const c = req.result; if (c) { c.delete(); c.continue(); } };
       tx.oncomplete = () => res();
       tx.onerror = () => rej(tx.error);
@@ -1860,6 +1873,11 @@
 
   // ---------- LEITOR ----------
   const RD = { vol: null, open: false, spread: 0, busy: false, spreads: [], coverTimer: null, layoutId: 0 };
+  // modo de leitura: "full" = livro completo (página dupla), "single" = uma página por vez.
+  // É preferência de quem lê (vale também no modo leitura); sem escolha salva, celular começa em página única.
+  const VIEW_LS = "akuNoHanaViewMode";
+  const VIEW = { single: false };
+  { const v = lsGet(VIEW_LS); VIEW.single = v ? v === "single" : !!(window.matchMedia && window.matchMedia("(max-width: 680px)").matches); }
 
   // imagem em paisagem = página dupla, ocupa o livro inteiro
   async function buildLayout() {
@@ -1892,6 +1910,7 @@
     let cur = [];
     const pushPair = arr => spreads.push({ a: arr[0], b: arr[1] || null, wide: false });
     for (const pg of pages) {
+      if (VIEW.single) { spreads.push({ a: pg, b: null, wide: pg.wide }); continue; }
       if (pg.wide) {
         if (cur.length) { pushPair(cur); cur = []; }
         spreads.push({ a: pg, b: null, wide: true });
@@ -1907,6 +1926,7 @@
   function sides(sp) {
     if (!sp) return { L: null, R: null, wide: false };
     if (sp.wide) return { L: null, R: sp.a, wide: true };
+    if (VIEW.single) return { L: null, R: sp.a, wide: false };
     return S.rtl ? { L: sp.b, R: sp.a, wide: false } : { L: sp.a, R: sp.b, wide: false };
   }
   function maxSpread() { return Math.max(0, RD.spreads.length - 1); }
@@ -1949,6 +1969,8 @@
     const sp = RD.spreads[RD.spread] || null;
     const sd = sides(sp);
     $("book").classList.toggle("wide", !!sd.wide);
+    $("book").classList.toggle("single", VIEW.single);
+    $("viewMode").value = VIEW.single ? "single" : "full";
     fillPage($("pL"), sd.L);
     fillPage($("pR"), sd.R);
     let info = "";
@@ -1965,6 +1987,9 @@
     $("btnNextPg").disabled = n === 0 || (RD.open && RD.spread >= maxSpread());
     $("btnPrevPg").disabled = n === 0;
     setText("btnCoverToggle", RD.open ? "Fechar livro" : "Abrir livro");
+    $("gotoPg").max = String(total || "");
+    $("gotoPg").placeholder = total ? `1–${total}` : "nº";
+    $("gotoPg").disabled = $("btnGotoPg").disabled = n === 0;
     const r = volRange(RD.vol);
     const opts = [];
     for (let c = r.start; c <= r.end; c++) if (S.done[c - 1] > 0) opts.push(`<option value="${c}">Cap. ${c} · ${S.done[c - 1]}/${S.chapterPages[c - 1]}</option>`);
@@ -1997,6 +2022,7 @@
   function paintSpread(sp) {
     const sd = sides(sp);
     $("book").classList.toggle("wide", !!sd.wide);
+    $("book").classList.toggle("single", VIEW.single);
     fillPage($("pL"), sd.L);
     fillPage($("pR"), sd.R);
   }
@@ -2044,6 +2070,15 @@
     const cur = sides(RD.spreads[RD.spread]);
     const nxt = sides(RD.spreads[target]);
     const finish = () => { RD.spread = target; renderReader(); };
+    if (VIEW.single) {
+      // página única: sem folha virando; a nova página desliza e aparece
+      finish();
+      if (!reduceMotion()) {
+        const d = (S.rtl ? -1 : 1) * (dir || 1) * (far ? 0 : 1);
+        $("pR").animate([{ opacity: 0, transform: `translateX(${d * 28}px)` }, { opacity: 1, transform: "none" }], { duration: 220, easing: "ease-out" });
+      }
+      return;
+    }
     if (far || cur.wide || nxt.wide) {
       RD.busy = true;
       cutTurn(cur.wide, target, () => { finish(); RD.busy = false; });
@@ -2101,6 +2136,19 @@
   function jumpToCap(c) {
     const i = RD.spreads.findIndex(sp => sp.a.cap >= c);
     if (i < 0) return;
+    jumpToSpread(i);
+  }
+  // vai direto à página n (a mesma contagem de "Páginas X de Y" do volume)
+  function jumpToPage(n) {
+    const total = RD.spreads.reduce((t, sp) => t + (sp.a ? 1 : 0) + (sp.b ? 1 : 0), 0);
+    if (!total) return;
+    if (!Number.isInteger(n) || n < 1 || n > total) { toast(`Digite uma página de 1 a ${total}.`); return; }
+    const i = RD.spreads.findIndex(sp => n >= sp.a.idx && n <= (sp.b ? sp.b.idx : sp.a.idx));
+    if (i < 0) return;
+    jumpToSpread(i);
+    $("gotoPg").blur();
+  }
+  function jumpToSpread(i) {
     if (!RD.open) { RD.spread = i; openBook(); return; }
     if (i === RD.spread) { renderReader(); return; }
     if (RD.busy) { RD.spread = i; renderReader(); return; }
@@ -2430,9 +2478,33 @@
   on("btnDir", "click", () => { S.rtl = !S.rtl; saveState(); renderReader(); });
   on("readerChap", "change", e => { const c = parseInt(e.target.value, 10); if (c) jumpToCap(c); });
   $("pL").parentElement.addEventListener("click", () => { if (RD.open) prevPage(); });
-  $("pR").parentElement.addEventListener("click", () => { if (RD.open) nextPage(); });
+  $("pR").parentElement.addEventListener("click", e => {
+    if (!RD.open) return;
+    if (VIEW.single) {
+      const r = e.currentTarget.getBoundingClientRect();
+      if (e.clientX - r.left < r.width * 0.33) prevPage(); else nextPage();
+      return;
+    }
+    nextPage();
+  });
+  async function setViewMode(single) {
+    if (VIEW.single === single) return;
+    const sp = RD.spreads[RD.spread];
+    const idx = sp ? sp.a.idx : 1;
+    VIEW.single = single;
+    lsSet(VIEW_LS, single ? "single" : "full");
+    await buildLayout();
+    const i = RD.spreads.findIndex(x => idx >= x.a.idx && idx <= (x.b ? x.b.idx : x.a.idx));
+    RD.spread = i >= 0 ? i : 0;
+    renderReader();
+  }
+  on("viewMode", "change", e => setViewMode(e.target.value === "single"));
+  function gotoFromInput() { const v = $("gotoPg").value.trim(); if (v) jumpToPage(Number(v)); else toast("Digite o número da página."); }
+  on("btnGotoPg", "click", gotoFromInput);
+  on("gotoPg", "keydown", e => { if (e.key === "Enter") { e.preventDefault(); gotoFromInput(); } });
   document.addEventListener("keydown", e => {
     if ($("bookArea").hidden) return;
+    if (e.target && e.target.tagName === "INPUT") return;
     if (e.key === "ArrowRight") { e.preventDefault(); nextPage(); }
     if (e.key === "ArrowLeft") { e.preventDefault(); prevPage(); }
   });
