@@ -223,6 +223,27 @@
   .reader-stage { perspective: 2400px; display: flex; justify-content: center; padding: 22px 0 8px; overflow: hidden; }
   .book { position: relative; width: min(92vw, 860px); aspect-ratio: 1.36; transform-style: preserve-3d; transition: transform .9s cubic-bezier(.5, .05, .2, 1); }
   .book.closed { transform: translateX(-25%); }
+  /* livro 3D fechado */
+  .book.under3d { visibility: hidden; }
+  .b3d-wrap { position: absolute; inset: 0; z-index: 30; perspective: 1500px; perspective-origin: 50% 42%; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .b3d-wrap.drag { cursor: grabbing; }
+  .b3d { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; -webkit-transform-style: preserve-3d; transform: rotateX(var(--rx, -6deg)) rotateY(var(--ry, -24deg)); }
+  .b3d-face { position: absolute; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+  .b3d-front, .b3d-back { left: calc(var(--w) / -2); top: calc(var(--h) / -2); width: var(--w); height: var(--h); }
+  .b3d-front { transform: translateZ(calc(var(--d) / 2)); background: #0a0809; border-radius: 3px 7px 7px 3px; box-shadow: inset 0 0 0 1px #2d2526; }
+  .b3d-back { transform: rotateY(180deg) translateZ(calc(var(--d) / 2)); background: linear-gradient(160deg, #1d1516, #0d0809 70%); border-radius: 7px 3px 3px 7px; }
+  .b3d-spine { left: calc(var(--w) / -2 - var(--d) / 2); top: calc(var(--h) / -2); width: var(--d); height: var(--h); transform: rotateY(-90deg); background: linear-gradient(90deg, #0b0708, #2b1f21 50%, #0b0708); overflow: visible; }
+  .b3d-spine span { position: absolute; left: 50%; top: 50%; white-space: nowrap; transform: translate(-50%, -50%) rotate(90deg); font-family: var(--serif); font-size: calc(var(--d) * .3); letter-spacing: .12em; color: #d9cdb4; }
+  .b3d-fore { left: calc(var(--w) / 2 - var(--d) / 2); top: calc(var(--h) / -2 + 3px); width: calc(var(--d) - 6px); height: calc(var(--h) - 6px); transform: rotateY(90deg); background: repeating-linear-gradient(90deg, #f1e9d5 0 1px, #bdb193 1px 2px); }
+  .b3d-top { left: calc(var(--w) / -2 + 3px); top: calc(var(--h) / -2 - var(--d) / 2 + 6px); width: calc(var(--w) - 6px); height: calc(var(--d) - 6px); transform: rotateX(90deg); background: repeating-linear-gradient(0deg, #f1e9d5 0 1px, #bdb193 1px 2px); }
+  .b3d-bot { left: calc(var(--w) / -2 + 3px); top: calc(var(--h) / 2 - var(--d) / 2); width: calc(var(--w) - 6px); height: calc(var(--d) - 6px); transform: rotateX(-90deg); background: repeating-linear-gradient(0deg, #f1e9d5 0 1px, #bdb193 1px 2px); }
+  .b3d-art { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: linear-gradient(160deg, #1b1718, #0a0809 70%); }
+  .b3d-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .b3d-art svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .b3d-hinge { position: absolute; top: 0; bottom: 0; left: 0; width: 8%; z-index: 1; background: linear-gradient(90deg, #030203, #241a1c 62%, #17100f); box-shadow: inset -8px 0 12px -8px rgba(0, 0, 0, .9); }
+  .b3d-front::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(100deg, rgba(0, 0, 0, .3) 0%, rgba(0, 0, 0, 0) 16%, rgba(255, 255, 255, .08) 46%, rgba(0, 0, 0, .28) 100%); }
+  .b3d-hinge::after { content: ""; position: absolute; top: 3%; bottom: 3%; left: 46%; border-left: 2px dashed rgba(196, 52, 52, .75); }
+  .b3d-shadow { position: absolute; left: 50%; top: 50%; width: calc(var(--w) * 1.12); height: 34px; margin-left: calc(var(--w) * -.56); margin-top: calc(var(--h) / 2 + 4px); background: radial-gradient(closest-side, rgba(0, 0, 0, .85), transparent); filter: blur(5px); pointer-events: none; }
   .book-shadow { position: absolute; left: 6%; right: 6%; bottom: -14px; height: 26px; background: radial-gradient(closest-side, rgba(0, 0, 0, .8), transparent); filter: blur(4px); z-index: 0; }
   .half { position: absolute; top: 0; width: 50%; height: 100%; overflow: hidden; background: #0b0b0c; transition: opacity .6s ease .2s; z-index: 1; }
   .half.left { left: 0; }
@@ -402,10 +423,6 @@
     50% { transform: translate(26px, -14px) rotateY(-34deg) scale(1.04); }
     100% { transform: translate(64px, -8px) rotateY(-72deg) scale(1.06); opacity: 0; }
   }
-  @media (prefers-reduced-motion: reduce) {
-    .bg-grow svg { animation: none; opacity: 0.2; }
-    .vol-cover.pulling { animation: none; opacity: 0; }
-  }
   .card::after { content: ""; position: absolute; right: 10px; bottom: 10px; width: 150px; height: 170px; background: var(--tile) center / contain no-repeat; opacity: 0.12; pointer-events: none; }
   .assistant::after { display: none; }
   .vol-ph { flex-direction: column; overflow: hidden; }
@@ -416,12 +433,12 @@
   /* sombra que escurece a folha no meio da virada */
   .leaf-shade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 3; transform: translateZ(1px); }
   /* as imagens entram com um leve fade, sem piscar */
-  .page-body img { animation: pgFade .26s ease both; }
-  @keyframes pgFade { from { opacity: 0; } to { opacity: 1; } }
   /* zoom: a imagem da página cresce e acompanha o arraste */
   .book .page-body img { transition: transform .34s cubic-bezier(.3, .7, .3, 1); -webkit-user-drag: none; user-select: none; }
   /* zoom livre: o contêiner do livro cresce em torno do centro; o perspective fica aqui para a folha girar em 3D */
-  .book-zoom { position: relative; perspective: 2400px; transform-origin: 50% 50%; transform: translate(var(--px, 0px), var(--py, 0px)) scale(var(--z, 1)); transition: transform .3s cubic-bezier(.3, .7, .3, 1); }
+  .leaf { will-change: transform; }
+  .leaf .page-body::before, .cut-piece .page-body::before { display: none; }
+  .book-zoom { will-change: transform; position: relative; perspective: 2400px; transform-origin: 50% 50%; transform: translate(var(--px, 0px), var(--py, 0px)) scale(var(--z, 1)); transition: transform .3s cubic-bezier(.3, .7, .3, 1); }
   .book-zoom.live, .book-zoom.dragging { transition: none; }
   .reader-stage { touch-action: pan-y; }
   .reader-stage.zoomed { touch-action: none; }
@@ -435,6 +452,14 @@
   .fs-reader .book.single:not(.wide) { width: min(96vw, calc((100vh - 230px) * .7)); }
   .fs-reader .reader-tools { justify-content: center; }
 
+  /* prefixos para navegadores mais antigos: sem eles o 3D da capa e da folha pode ficar chapado */
+  .book, .book-zoom, .leaf, .cover { -webkit-transform-style: preserve-3d; transform-style: preserve-3d; }
+  .book-zoom, .reader-stage { -webkit-perspective: 2400px; perspective: 2400px; }
+  .shelf { -webkit-perspective: 1000px; perspective: 1000px; }
+  .cover .face, .leaf .face, .cover-back { -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+  .cover .face.cover-back { -webkit-transform: rotateY(180deg); transform: rotateY(180deg); }
+  .leaf .face.back { -webkit-transform: rotateY(180deg); transform: rotateY(180deg); }
+
   /* corte da página dupla: a cena se abre ao meio */
   .cut-scene { position: absolute; inset: 0; z-index: 12; pointer-events: none; perspective: 2400px; }
   .cut-half { position: absolute; inset: 0; overflow: hidden; backface-visibility: hidden; }
@@ -447,7 +472,7 @@
   /* modo leitura: só a estante e o leitor; o resto fica oculto */
   body.read-only #viewPanel, body.read-only #viewPages { display: none !important; }
   body.read-only .tab:not([data-view="viewShelf"]) { display: none !important; }
-  body.read-only .hdr-actions > button:not(#btnEditor), body.read-only .hdr-actions > .saved, body.read-only .hdr-actions > input { display: none !important; }
+  body.read-only .hdr-actions > button:not(#btnEditor):not(#btnMotion), body.read-only .hdr-actions > .saved, body.read-only .hdr-actions > input { display: none !important; }
   body.read-only #btnToggleVols, body.read-only #volsPanel, body.read-only .vol-card button[data-act="pages"] { display: none !important; }
 
   /* publicação */
@@ -611,6 +636,7 @@
   </nav>
   <div class="hdr-actions">
     <button type="button" class="ghost small" id="btnEditor">Modo editor</button>
+    <button type="button" class="ghost small" id="btnMotion">Animações: ligadas</button>
     <button type="button" class="ghost small" id="btnExport">Backup</button>
     <button type="button" class="ghost small" id="btnImport">Restaurar</button>
     <button type="button" class="danger" id="btnReset">Apagar dados</button>
@@ -961,6 +987,17 @@
 
     <div class="reader-stage" id="stage">
       <div class="book-zoom" id="bookZoom">
+        <div class="b3d-wrap" id="b3dWrap" hidden>
+          <div class="b3d" id="b3d">
+            <div class="b3d-face b3d-front"><div class="b3d-art" id="b3dFront"></div><div class="b3d-hinge"></div><div class="cover-label" id="b3dLabel">Volume</div></div>
+            <div class="b3d-face b3d-back"></div>
+            <div class="b3d-face b3d-spine"><span id="b3dSpine">Aku no Hana</span></div>
+            <div class="b3d-face b3d-fore"></div>
+            <div class="b3d-face b3d-top"></div>
+            <div class="b3d-face b3d-bot"></div>
+          </div>
+          <div class="b3d-shadow"></div>
+        </div>
       <div class="book closed" id="book">
         <div class="book-shadow"></div>
         <div class="half left"><div class="page-body" id="pL"></div></div>
@@ -993,7 +1030,7 @@
       <input type="number" id="gotoPg" min="1" step="1" inputmode="numeric" placeholder="nº" autocomplete="off" style="width:84px" />
       <button type="button" class="small" id="btnGotoPg">Ir</button>
     </div>
-    <p class="reader-hint" id="readerHint">Setas do teclado viram páginas. A tecla Z liga o zoom; com zoom, arraste a página para ver outras partes. Clique na página da direita para avançar e na da esquerda para voltar. Imagens em paisagem ocupam a página dupla inteira. Em "Página única", toque na borda esquerda para voltar e no resto da página para avançar.</p>
+    <p class="reader-hint" id="readerHint">Setas do teclado viram páginas. A tecla Z liga o zoom; com zoom, arraste a página para ver outras partes. Clique na página da direita para avançar e na da esquerda para voltar. Com o livro fechado, arraste para girá-lo e toque nele para abrir. Imagens em paisagem ocupam a página dupla inteira. Em "Página única", toque na borda esquerda para voltar e no resto da página para avançar.</p>
   </section>
 </main>
 
@@ -1973,35 +2010,82 @@
     renderReader();
   }
 
+  // metade de uma dupla em paisagem: é uma página própria, que usa a mesma imagem recortada ao meio
+  function halfOf(pg, h) {
+    return { key: `${pg.key}#${h}`, urlKey: pg.key, half: h, cap: pg.cap, pg: pg.pg, tot: pg.tot, idx: pg.idx, wide: false };
+  }
+  // lado esquerdo e direito de uma folha; uma dupla em paisagem vira duas folhas (metade esquerda e direita)
+  function flatSides(sp) {
+    if (!sp) return { L: null, R: null };
+    if (sp.wide) return { L: halfOf(sp.a, "L"), R: halfOf(sp.a, "R") };
+    if (VIEW.single) return { L: null, R: sp.a };
+    return S.rtl ? { L: sp.b, R: sp.a } : { L: sp.a, R: sp.b };
+  }
   function fillPage(el, pg) {
-    el.dataset.key = pg ? pg.key : "";
-    if (!pg) { el.classList.add("is-blank"); el.innerHTML = ""; return; }
+    const key = pg ? pg.key : "";
+    const uk = pg ? (pg.urlKey || pg.key) : "";
+    const known = urlCache.has(uk) ? String(urlCache.get(uk)) : null;
+    // já está na tela com a mesma imagem: não troca o elemento (trocar faz o navegador decodificar de novo)
+    if (pg && el.dataset.key === key && el.dataset.ready === "1" && el.dataset.url === known) return;
+    el.dataset.key = key;
+    el.dataset.ready = "0";
+    el.dataset.url = "";
+    if (!pg) { el.classList.add("is-blank"); el.innerHTML = ""; el.dataset.ready = "1"; return; }
     el.classList.remove("is-blank");
     const folio = `<div class="folio">${pg.pg} / ${pg.tot}</div>`;
+    const imgStyle = pg.half ? ` style="left:${pg.half === "L" ? 0 : -100}%;right:auto;width:200%"` : "";
     const put = url => {
-      if (el.dataset.key !== pg.key) return;
+      if (el.dataset.key !== key) return;
+      el.dataset.url = String(url);
+      el.dataset.ready = "1";
       el.innerHTML = url
-        ? `<img src="${url}" alt="Cap. ${pg.cap}, página ${pg.pg}" draggable="false">${folio}`
+        ? `<img src="${url}" alt="Cap. ${pg.cap}, página ${pg.pg}" draggable="false"${imgStyle}>${folio}`
         : `<div class="ph"><span class="ph-cap">Cap. ${pg.cap}</span><span class="ph-pg">${pg.pg}</span><span class="ph-note">sem imagem salva</span></div>${folio}`;
     };
-    if (urlCache.has(pg.key)) { put(urlCache.get(pg.key)); return; }
+    if (urlCache.has(uk)) { put(urlCache.get(uk)); return; }
     el.innerHTML = folio; // enquanto carrega: só o número, sem o aviso de imagem ausente
-    getPageURL(pg.key).then(put);
+    getPageURL(uk).then(put);
+  }
+  // deixa as próximas páginas já decodificadas, para a virada não travar
+  const WARM = new Map();
+  function warmPage(pg) {
+    if (!pg || WARM.has(pg.key)) return;
+    getPageURL(pg.key).then(url => {
+      if (!url || WARM.has(pg.key)) return;
+      const im = new Image();
+      im.src = url;
+      WARM.set(pg.key, im);
+      if (WARM.size > 24) WARM.delete(WARM.keys().next().value);
+      if (im.decode) im.decode().catch(() => {});
+    });
+  }
+  function warmAround(i) {
+    [i + 1, i + 2, i - 1].forEach(k => { const sp = RD.spreads[k]; if (sp) { warmPage(sp.a); warmPage(sp.b); } });
   }
   function setCoverArt() {
     const v = RD.vol;
     if (v === null) return;
     const r = volRange(v);
-    setText("coverLabel", `Volume ${v} · Caps ${r.start}–${r.end}`);
-    $("coverArt").innerHTML = coverSVG(v) + `<span class="cover-ph">Vol. ${v}</span>`;
+    const label = `Volume ${v} · Caps ${r.start}–${r.end}`;
+    setText("coverLabel", label);
+    setText("b3dLabel", label);
+    setText("b3dSpine", `Aku no Hana · Vol. ${v}`);
+    const art = coverSVG(v) + `<span class="cover-ph">Vol. ${v}</span>`;
+    $("coverArt").innerHTML = art;
+    $("b3dFront").innerHTML = art;
     getPageURL(`${r.start}-1`).then(url => {
-      if (url && RD.vol === v) $("coverArt").innerHTML = `<img src="${url}" alt="Capa do volume ${v}">`;
+      if (!url || RD.vol !== v) return;
+      const img = `<img src="${url}" alt="Capa do volume ${v}">`;
+      $("coverArt").innerHTML = img;
+      $("b3dFront").innerHTML = img;
     });
   }
 
-  const HINT_LTR = 'Setas do teclado viram páginas (→ avança, ← volta). A tecla Z liga o zoom; com zoom, arraste a página ou use a roda e a pinça. Clique na página da direita para avançar e na da esquerda para voltar. Imagens em paisagem ocupam a página dupla inteira. Em "Página única", toque na borda esquerda para voltar e no resto da página para avançar.';
-  const HINT_RTL = 'Setas do teclado viram páginas (← avança, → volta). A tecla Z liga o zoom; com zoom, arraste a página ou use a roda e a pinça. Clique na página da esquerda para avançar e na da direita para voltar. Imagens em paisagem ocupam a página dupla inteira. Em "Página única", toque na borda direita para voltar e no resto da página para avançar.';
+  const HINT_LTR = 'Setas do teclado viram páginas (→ avança, ← volta). A tecla Z liga o zoom; com zoom, arraste a página ou use a roda e a pinça. Clique na página da direita para avançar e na da esquerda para voltar. Com o livro fechado, arraste para girá-lo e toque nele para abrir. Imagens em paisagem ocupam a página dupla inteira. Em "Página única", toque na borda esquerda para voltar e no resto da página para avançar.';
+  const HINT_RTL = 'Setas do teclado viram páginas (← avança, → volta). A tecla Z liga o zoom; com zoom, arraste a página ou use a roda e a pinça. Clique na página da esquerda para avançar e na da direita para voltar. Com o livro fechado, arraste para girá-lo e toque nele para abrir. Imagens em paisagem ocupam a página dupla inteira. Em "Página única", toque na borda direita para voltar e no resto da página para avançar.';
+  let lastChapHTML = "";
   function renderReader() {
+    if (!$("b3dWrap").hidden) sizeB3D();
     if (RD.vol === null) return;
     $("btnNextPg").parentElement.classList.toggle("rtl", !!S.rtl);
     setText("btnNextPg", S.rtl ? "← Próxima" : "Próxima →");
@@ -2010,7 +2094,7 @@
     const n = RD.spreads.length;
     const total = RD.spreads.reduce((s, sp) => s + (sp.a ? 1 : 0) + (sp.b ? 1 : 0), 0);
     $("readerEmpty").hidden = n > 0;
-    $("stage").hidden = n === 0;
+    $("stage").hidden = n === 0 && !PULL.flying;
     const sp = RD.spreads[RD.spread] || null;
     const sd = sides(sp);
     $("book").classList.toggle("wide", !!sd.wide);
@@ -2038,8 +2122,10 @@
     const r = volRange(RD.vol);
     const opts = [];
     for (let c = r.start; c <= r.end; c++) if (S.done[c - 1] > 0) opts.push(`<option value="${c}">Cap. ${c} · ${S.done[c - 1]}/${S.chapterPages[c - 1]}</option>`);
-    $("readerChap").innerHTML = opts.length ? opts.join("") : `<option>Sem capítulos importados</option>`;
+    const chapHTML = opts.length ? opts.join("") : `<option>Sem capítulos importados</option>`;
+    if (chapHTML !== lastChapHTML) { $("readerChap").innerHTML = chapHTML; lastChapHTML = chapHTML; }
     if (sp) $("readerChap").value = String(sp.a.cap);
+    warmAround(RD.spread);
   }
 
   function turnLeaf(dir, frontPg, backPg, done) {
@@ -2080,50 +2166,26 @@
     fillPage($("pL"), sd.L);
     fillPage($("pR"), sd.R);
   }
-  // cena antiga cortada ao meio: cada metade se abre para o seu lado e revela a dupla nova
-  function cutTurn(fromWide, target, done) {
-    if (reduceMotion()) { paintSpread(RD.spreads[target]); done(); return; }
-    const book = $("book");
-    const scene = document.createElement("div");
-    scene.className = "cut-scene";
-    const pieces = fromWide ? [[$("pR"), 0, 100]] : [[$("pL"), 0, 50], [$("pR"), 50, 50]];
-    const halves = ["l", "r"].map(side => {
-      const h = document.createElement("div");
-      h.className = `cut-half ${side}`;
-      pieces.forEach(([el, left, w]) => {
-        const piece = document.createElement("div");
-        piece.className = "cut-piece";
-        piece.style.left = left + "%";
-        piece.style.width = w + "%";
-        const copy = el.cloneNode(true);
-        copy.removeAttribute("id");
-        piece.appendChild(copy);
-        h.appendChild(piece);
-      });
-      scene.appendChild(h);
-      return h;
-    });
-    const seam = document.createElement("div");
-    seam.className = "cut-seam";
-    scene.appendChild(seam);
-    book.appendChild(scene);
-    paintSpread(RD.spreads[target]);
-    const opts = { duration: 720, easing: "cubic-bezier(.45, .05, .25, 1)", fill: "forwards" };
-    halves[0].animate([
-      { transform: "translateX(0) rotateY(0deg)", opacity: 1 },
-      { transform: "translateX(-38%) rotateY(18deg)", opacity: 0 }
-    ], opts);
-    halves[1].animate([
-      { transform: "translateX(0) rotateY(0deg)", opacity: 1 },
-      { transform: "translateX(38%) rotateY(-18deg)", opacity: 0 }
-    ], opts);
-    seam.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, fill: "forwards" });
-    setTimeout(() => { scene.remove(); done(); }, 660);
+  // saltos longos (mais de uma folha): a página some e a nova aparece, sem folha virando
+  function fadeTurn(target) {
+    if (reduceMotion()) { RD.spread = target; renderReader(); return; }
+    RD.busy = true;
+    const els = [$("pL"), $("pR")];
+    const out = els.map(el => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: "ease-in", fill: "forwards" }));
+    setTimeout(() => {
+      out.forEach(a => a.cancel());
+      RD.spread = target;
+      renderReader();
+      els.forEach(el => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: "ease-out" }));
+      setTimeout(() => { RD.busy = false; }, 260);
+    }, 170);
   }
   function turnTo(target, dir, far) {
     resetZoom();
-    const cur = sides(RD.spreads[RD.spread]);
-    const nxt = sides(RD.spreads[target]);
+    const cur = flatSides(RD.spreads[RD.spread]);
+    const nxt = flatSides(RD.spreads[target]);
+    const curWide = !!(RD.spreads[RD.spread] && RD.spreads[RD.spread].wide);
+    const nxtWide = !!(RD.spreads[target] && RD.spreads[target].wide);
     const finish = () => { RD.spread = target; renderReader(); };
     if (VIEW.single) {
       // página única: a atual sai para onde o fluxo da leitura vai e a nova entra pelo lado oposto
@@ -2152,11 +2214,9 @@
       setTimeout(enter, 260);
       return;
     }
-    if (far || cur.wide || nxt.wide) {
-      RD.busy = true;
-      cutTurn(cur.wide, target, () => { finish(); RD.busy = false; });
-      return;
-    }
+    if (far) { fadeTurn(target); return; }
+    // durante a virada, a dupla em paisagem aparece como duas páginas separadas
+    if (curWide || nxtWide) $("book").classList.remove("wide");
     // a página que fica por baixo da folha já é a próxima: ela aparece quando a folha levanta
     // a folha sai do lado do botão Próxima e vai para o outro lado; voltar faz o caminho inverso
     if (!S.rtl) {
@@ -2182,15 +2242,102 @@
     if (RD.spread === 0) { closeBook(); return; }
     turnTo(RD.spread - 1, -1);
   }
+  // poses do livro: as mesmas da animação de puxar da estante
+  const BOOK_REST = "perspective(900px) translate(0px, 0px) rotateY(0deg) scale(1)";
+  const BOOK_PULL_MID = "perspective(900px) translate(26px, -14px) rotateY(-34deg) scale(1.04)";
+  const BOOK_PULL = "perspective(900px) translate(70px, -8px) rotateY(-72deg) scale(1.06)";
+  function bookAnim(frames, opts) {
+    const bz = $("bookZoom");
+    if (!bz || !bz.animate || reduceMotion()) return null;
+    return bz.animate(frames, opts);
+  }
+  // ---------- livro 3D fechado: capa de frente, lombada, folhas e corte da dobradiça ----------
+  const B3D_BASE = { ry: -24, rx: -6 };  // pose de descanso: capa de frente, lateral de páginas e um pouco do topo
+  const B3D = { ry: B3D_BASE.ry, rx: B3D_BASE.rx, tw: null, twDone: null };
+  const PULL = { flying: false }; // voo do livro 3D da estante até o centro
+  const easeIO = k => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+  const easeOut = k => 1 - Math.pow(1 - k, 3);
+  const clampRx = v => Math.max(-70, Math.min(70, v));
+  function b3dApply() {
+    const el = $("b3d");
+    if (!el) return;
+    el.style.setProperty("--ry", B3D.ry + "deg");
+    el.style.setProperty("--rx", B3D.rx + "deg");
+  }
+  // o tamanho do livro 3D é o da capa fechada do livro plano (metade do livro, ou o livro inteiro no modo página única)
+  function sizeB3D() {
+    const bk = $("book"), w = bk.offsetWidth, h = bk.offsetHeight;
+    if (!w || !h) return;
+    const W = bk.classList.contains("single") ? w : w / 2;
+    const wrap = $("b3dWrap");
+    wrap.style.setProperty("--w", W + "px");
+    wrap.style.setProperty("--h", h + "px");
+    wrap.style.setProperty("--d", Math.min(h * 0.11, 64) + "px");
+  }
+  function cancelB3DTween() {
+    if (B3D.tw) cancelAnimationFrame(B3D.tw);
+    B3D.tw = null;
+    if (B3D.twDone) { const f = B3D.twDone; B3D.twDone = null; f(); }
+  }
+  // gira o livro até a pose "to" (graus); a promessa resolve quando termina (ou é interrompida)
+  function b3dTween(to, ms, ease) {
+    cancelB3DTween();
+    return new Promise(res => {
+      if (reduceMotion()) { B3D.ry = to.ry; B3D.rx = to.rx; b3dApply(); res(); return; }
+      const from = { ry: B3D.ry, rx: B3D.rx }, t0 = performance.now();
+      B3D.twDone = res;
+      const step = now => {
+        const k = Math.min(1, (now - t0) / ms), e = ease(k);
+        B3D.ry = from.ry + (to.ry - from.ry) * e;
+        B3D.rx = from.rx + (to.rx - from.rx) * e;
+        b3dApply();
+        if (k < 1) { B3D.tw = requestAnimationFrame(step); return; }
+        B3D.tw = null; B3D.twDone = null; res();
+      };
+      B3D.tw = requestAnimationFrame(step);
+    });
+  }
+  function showB3D(on) {
+    $("b3dWrap").hidden = !on;
+    $("book").classList.toggle("under3d", on);
+    if (on) { sizeB3D(); b3dApply(); }
+  }
+  // o livro fechado gira uma volta inteira para ser analisado e assenta na pose de descanso
+  function b3dIntro() {
+    if (reduceMotion()) { B3D.ry = B3D_BASE.ry; B3D.rx = B3D_BASE.rx; b3dApply(); return Promise.resolve(); }
+    const end = B3D_BASE.ry;
+    return b3dTween({ ry: end - 360, rx: B3D_BASE.rx }, 1300, easeIO).then(() => { B3D.ry = end; B3D.rx = B3D_BASE.rx; b3dApply(); });
+  }
+  // o livro o aparece na pose de descanso: é o mesmo gesto da animação de puxar
+  function inspectBook() {
+    if (RD.open) return Promise.resolve();
+    return b3dIntro();
+  }
+  // entra na leitura pela mesma pose de quando foi puxado da estante
+  function enterBook() {
+    if (PULL.flying) return; // o voo do livro 3D (puxar da estante) já faz a entrada
+    const a = bookAnim([
+      { transform: BOOK_PULL, opacity: 0 },
+      { transform: BOOK_PULL_MID, opacity: 1, offset: 0.5 },
+      { transform: BOOK_REST, opacity: 1 }
+    ], { duration: 620, easing: "cubic-bezier(.2,.7,.2,1)" });
+    if (a) a.onfinish = () => { if (!RD.open) inspectBook(); };
+    else inspectBook();
+  }
   function openBook() {
     if (RD.open || RD.spreads.length === 0) return;
-    RD.open = true;
     clearTimeout(RD.coverTimer);
-    $("cover").classList.remove("gone");
-    $("book").classList.remove("closed");
-    $("cover").classList.add("open");
-    RD.coverTimer = setTimeout(() => $("cover").classList.add("gone"), 950);
+    RD.open = true;
     renderReader();
+    // o livro 3D gira para ficar de frente e, nessa mesma posição, a capa plana se abre
+    b3dTween({ ry: 0, rx: 0 }, 460, easeOut).then(() => {
+      if (!RD.open) return;
+      showB3D(false);
+      $("cover").classList.remove("gone");
+      $("book").classList.remove("closed");
+      $("cover").classList.add("open");
+      RD.coverTimer = setTimeout(() => $("cover").classList.add("gone"), 950);
+    });
   }
   function closeBook() {
     clearTimeout(RD.coverTimer);
@@ -2201,6 +2348,13 @@
     cover.classList.remove("open");
     $("book").classList.add("closed");
     renderReader();
+    // depois que a capa fecha, o livro 3D aparece de frente e gira para ser analisado
+    return new Promise(res => setTimeout(() => {
+      if (RD.open) { res(); return; }
+      B3D.ry = 0; B3D.rx = 0;
+      showB3D(true);
+      b3dIntro().then(res);
+    }, 950));
   }
   function jumpToCap(c) {
     const i = RD.spreads.findIndex(sp => sp.a.cap >= c);
@@ -2232,13 +2386,32 @@
     $("cover").classList.remove("gone", "open");
     $("book").classList.add("closed");
     $("shelfSection").hidden = true;
+    B3D.ry = reduceMotion() ? B3D_BASE.ry : 0; B3D.rx = reduceMotion() ? B3D_BASE.rx : 0;
+    showB3D(true);
     $("bookArea").hidden = false;
     setCoverArt();
     refreshReader();
-    window.scrollTo(0, 0);
+    if (!PULL.flying) window.scrollTo(0, 0); // no voo, a página fica onde está
+    enterBook();
   }
-  function backToShelf() {
+  // volta para a estante: o livro gira para ser analisado e sai pela mesma pose de quando foi puxado
+  async function backToShelf() {
     const lastVol = RD.vol;
+    if (lastVol === null || RD.busy) return;
+    RD.busy = true;
+    resetZoom();
+    if (RD.open) await closeBook();
+    else await inspectBook();
+    const out = bookAnim([
+      { transform: BOOK_REST, opacity: 1 },
+      { transform: BOOK_PULL_MID, opacity: 1, offset: 0.5 },
+      { transform: BOOK_PULL, opacity: 0 }
+    ], { duration: 640, easing: "cubic-bezier(.4,.05,.2,1)", fill: "forwards" });
+    if (out) { await out.finished.then(() => {}, () => {}); out.cancel(); }
+    finishBackToShelf(lastVol);
+    RD.busy = false;
+  }
+  function finishBackToShelf(lastVol) {
     RD.vol = null;
     RD.open = false;
     RD.spreads = [];
@@ -2246,9 +2419,11 @@
     $("cover").classList.remove("gone", "open");
     $("book").classList.add("closed");
     $("bookArea").hidden = true;
+    cancelB3DTween();
+    showB3D(false);
     $("shelfSection").hidden = false;
     renderShelf();
-    if (lastVol !== null) returnVolume(lastVol);
+    returnVolume(lastVol);
   }
 
   // ---------- PÁGINAS (editar) ----------
@@ -2617,7 +2792,7 @@
       const [p, q] = [...PTS.values()];
       pinch = { d0: Math.hypot(p.x - q.x, p.y - q.y) || 1, z0: ZOOM.z };
       ZOOM.drag = null;
-    } else if (PTS.size === 1 && ZOOM.z > 1) {
+    } else if (PTS.size === 1 && ZOOM.z > 1 && RD.open) {
       ZOOM.drag = { x: e.clientX, y: e.clientY, px: ZOOM.px, py: ZOOM.py };
       $("bookZoom").classList.add("dragging");
     }
@@ -2655,6 +2830,61 @@
   document.addEventListener("pointerup", endPtr);
   document.addEventListener("pointercancel", endPtr);
 
+  // ---------- livro 3D fechado: arraste para girar; um toque sem arrastar abre o livro ----------
+  const b3dWrap = $("b3dWrap");
+  let b3dInertia = null;
+  function stopInertia() { if (b3dInertia) cancelAnimationFrame(b3dInertia); b3dInertia = null; }
+  function spinInertia(vry, vrx) {
+    let last = performance.now();
+    const t0 = last;
+    const step = now => {
+      const dt = Math.min(64, now - last);
+      last = now;
+      B3D.ry += vry * dt;
+      B3D.rx = clampRx(B3D.rx + vrx * dt);
+      const k = Math.pow(0.94, dt / 16);
+      vry *= k; vrx *= k;
+      b3dApply();
+      b3dInertia = (Math.abs(vry) > 0.01 || Math.abs(vrx) > 0.01) && now - t0 < 2400 ? requestAnimationFrame(step) : null;
+    };
+    b3dInertia = requestAnimationFrame(step);
+  }
+  b3dWrap.addEventListener("pointerdown", e => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (B3D.drag) return;
+    cancelB3DTween();
+    stopInertia();
+    B3D.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, ry: B3D.ry, rx: B3D.rx, moved: 0, lastT: performance.now(), lastX: e.clientX, lastY: e.clientY, vry: 0, vrx: 0 };
+    try { b3dWrap.setPointerCapture(e.pointerId); } catch (err) {}
+    b3dWrap.classList.add("drag");
+  });
+  b3dWrap.addEventListener("pointermove", e => {
+    const d = B3D.drag;
+    if (!d || e.pointerId !== d.id) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    d.moved = Math.max(d.moved, Math.hypot(dx, dy));
+    B3D.ry = d.ry + dx * 0.45;
+    B3D.rx = clampRx(d.rx - dy * 0.3);
+    b3dApply();
+    const now = performance.now(), dt = Math.max(1, now - d.lastT);
+    d.vry = (e.clientX - d.lastX) * 0.45 / dt;
+    d.vrx = -(e.clientY - d.lastY) * 0.3 / dt;
+    d.lastT = now; d.lastX = e.clientX; d.lastY = e.clientY;
+  });
+  const endB3DDrag = e => {
+    const d = B3D.drag;
+    if (!d || e.pointerId !== d.id) return;
+    B3D.drag = null;
+    b3dWrap.classList.remove("drag");
+    try { b3dWrap.releasePointerCapture(e.pointerId); } catch (err) {}
+    if (e.type === "pointercancel") return;
+    if (d.moved < 6) { if (!RD.open) openBook(); return; }
+    if (performance.now() - d.lastT < 90) spinInertia(d.vry, d.vrx);
+  };
+  b3dWrap.addEventListener("pointerup", endB3DDrag);
+  b3dWrap.addEventListener("pointercancel", endB3DDrag);
+  window.addEventListener("resize", () => { if (!b3dWrap.hidden) sizeB3D(); });
+
   // ---------- tela cheia de leitura ----------
   function setFullscreen(on) {
     const area = $("bookArea");
@@ -2665,6 +2895,7 @@
       else if (!on && document.fullscreenElement && document.exitFullscreen) { const p = document.exitFullscreen(); if (p && p.catch) p.catch(() => {}); }
     } catch (e) {}
     applyZoom();
+    sizeB3D();
   }
   on("btnFull", "click", () => setFullscreen(!$("bookArea").classList.contains("fs-reader")));
   document.addEventListener("fullscreenchange", () => {
@@ -2937,23 +3168,49 @@
     document.body.prepend(layer);
   }
   // capa puxada para fora antes de abrir o volume
-  const reduceMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // animações ligadas por padrão, inclusive quando o sistema pede para reduzir movimento; o botão "Animações" desliga
+  const MOTION_LS = "akuNoHanaMotion";
+  const reduceMotion = () => lsGet(MOTION_LS) === "off";
+  function paintMotion() { setText("btnMotion", reduceMotion() ? "Animações: desligadas" : "Animações: ligadas"); }
+  on("btnMotion", "click", () => { lsSet(MOTION_LS, reduceMotion() ? "on" : "off"); paintMotion(); });
+  paintMotion();
+  // o livro 3D sai do ponto exato da capa na estante e voa até o centro da tela
   function pullVolume(v, cov) {
-    if (!cov || reduceMotion() || !cov.animate) { openVolume(v); return; }
-    if (cov.dataset.pulling) return;
+    if (!cov || reduceMotion() || !$("b3dWrap") || !$("b3dWrap").animate) { openVolume(v); return; }
+    if (cov.dataset.pulling || PULL.flying) return;
     cov.dataset.pulling = "1";
-    const r = cov.getBoundingClientRect();
-    const ghost = cov.cloneNode(true);
-    ghost.removeAttribute("data-pulling");
-    ghost.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;z-index:70;pointer-events:none;`;
-    document.body.appendChild(ghost);
+    const cr = cov.getBoundingClientRect();
     cov.style.visibility = "hidden";
-    ghost.animate([
-      { transform: "perspective(900px) translate(0, 0) rotateY(0deg)", opacity: 1 },
-      { transform: "perspective(900px) translate(26px, -14px) rotateY(-34deg) scale(1.04)", opacity: 1, offset: 0.5 },
-      { transform: "perspective(900px) translate(70px, -8px) rotateY(-72deg) scale(1.06)", opacity: 0 }
-    ], { duration: 520, easing: "cubic-bezier(.4, .05, .2, 1)", fill: "forwards" });
-    setTimeout(() => { ghost.remove(); cov.style.visibility = ""; delete cov.dataset.pulling; openVolume(v); }, 540);
+    PULL.flying = true;
+    // a estante some e a página encolheria, o que faria a rolagem voltar ao topo: a altura é mantida até o fim do voo
+    document.body.style.minHeight = document.documentElement.scrollHeight + "px";
+    openVolume(v); // monta o leitor com o livro 3D (a entrada plana fica desligada)
+    $("stage").hidden = false; // mesmo sem páginas, o livro precisa aparecer durante o voo
+    // pose de descanso desde o início do voo
+    B3D.ry = B3D_BASE.ry; B3D.rx = B3D_BASE.rx; b3dApply();
+    const wrap = $("b3dWrap");
+    const wr = wrap.getBoundingClientRect();
+    const wcx = wr.left + wr.width / 2, wcy = wr.top + wr.height / 2;
+    const H = parseFloat(getComputedStyle(wrap).getPropertyValue("--h")) || cr.height;
+    const scale = Math.max(0.2, Math.min(1.2, cr.height / H));
+    const dx = (cr.left + cr.width / 2) - wcx, dy = (cr.top + cr.height / 2) - wcy;
+    // arco: sobe um pouco no meio do caminho, gira para a frente e pousa devagar
+    const EASE = "cubic-bezier(.45, 0, .35, 1)";
+    const anim = wrap.animate([
+      { transform: `translate(${dx}px, ${dy}px) scale(${scale}) rotateY(-70deg) rotateX(6deg)`, opacity: 1, easing: EASE },
+      { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 90}px) scale(${(1 + scale) / 2}) rotateY(-30deg) rotateX(2deg)`, opacity: 1, offset: 0.5, easing: EASE },
+      { transform: "translate(0px, 0px) scale(1) rotateY(0deg) rotateX(0deg)", opacity: 1 }
+    ], { duration: 1150, fill: "none" });
+    const done = () => {
+      PULL.flying = false; cov.style.visibility = ""; delete cov.dataset.pulling;
+      document.body.style.minHeight = "";
+      // o livro pousa no centro do palco; se ele ficou abaixo da metade da tela, a página desce até ele
+      const landed = wrap.getBoundingClientRect();
+      const mid = landed.top + landed.height / 2;
+      if (Math.abs(mid - window.innerHeight / 2) > 40) window.scrollBy({ top: mid - window.innerHeight / 2, behavior: "smooth" });
+    };
+    anim.onfinish = done;
+    anim.oncancel = done;
   }
   // volta da capa para a estante: ela entra deslizando de onde saiu
   function returnVolume(v) {
