@@ -1181,6 +1181,7 @@
 <div class="modal" id="comBox" hidden>
   <div class="modal-card com-card">
     <h2 id="comTitle">Comentários</h2>
+    <p class="hint" id="comSyncStatus">Comentários salvos neste aparelho.</p>
     <div class="com-list" id="comList"></div>
     <div class="field"><label for="comAutor">Seu nome</label><input type="text" id="comAutor" maxlength="40" /></div>
     <div class="field"><label for="comTexto">Novo comentário</label><textarea id="comTexto" rows="3" maxlength="1000"></textarea></div>
@@ -1229,6 +1230,10 @@
   const KEY = "akuNoHanaTrackerV4";
   const OLD_KEY = "akuNoHanaTrackerV3";
   const DIMKEY = "akuNoHanaDims";
+  const COMMENT_SUPABASE = {
+    url: "COLE_AQUI_A_URL_DO_PROJETO_SUPABASE",
+    anonKey: "COLE_AQUI_A_CHAVE_PUBLICA_ANON_OU_PUBLISHABLE"
+  };
   const TIPS = [
     "Importe cada página assim que terminar. O assistente só enxerga o que foi importado.",
     "Blocos de 25 minutos com duas páginas por bloco mantêm o ritmo sem desgaste.",
@@ -4062,13 +4067,178 @@
   on("btnEditorOk", "click", tryEditor);
   on("editorPass", "keydown", e => { if (e.key === "Enter") tryEditor(); });
 
-  // ---------- comentários por página ----------
-  // cada página tem uma lista de comentários; o capítulo pode desligar os comentários
-  const COM = { c: 0, p: 0 };
+  // ---------- comentários por página e sincronização Supabase ----------
+  const COM = { c: 0, p: 0, soEscrever: false };
+  const COM_TABLE = "aku_no_hana_comments";
+  const COM_DEVICE_KEY = "akuNoHanaCommentDeviceV1";
+  const COM_MINE_KEY = "akuNoHanaCommentMineV1";
+  const COM_READ_KEY = "akuNoHanaCommentReadV1";
+  const COM_PENDING_KEY = "akuNoHanaCommentPendingV1";
+  const COM_MIGRATED_KEY = "akuNoHanaCommentMigratedV1";
   const escHTML = t => String(t).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[ch]));
   const comKey = (c, p) => `${c}-${p}`;
   const comLista = (c, p) => (S.coment && S.coment[comKey(c, p)]) || [];
   const comPagHabilitada = (c, p) => !(S.comentOff && S.comentOff[comKey(c, p)]);
+  const comUUID = () => (typeof crypto !== "undefined" && crypto.randomUUID)
+    ? crypto.randomUUID()
+    : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, ch => {
+        const r = Math.random() * 16 | 0;
+        return (ch === "x" ? r : (r & 3 | 8)).toString(16);
+      });
+  function comDeviceId() {
+    let id = lsGet(COM_DEVICE_KEY);
+    if (!id) { id = comUUID(); lsSet(COM_DEVICE_KEY, id); }
+    return id;
+  }
+  const COM_DEVICE_ID = comDeviceId();
+  function comReadArray(key) {
+    try { const v = JSON.parse(lsGet(key) || "[]"); return Array.isArray(v) ? v : []; }
+    catch (e) { return []; }
+  }
+  function comWriteArray(key, values) { lsSet(key, JSON.stringify([...new Set(values)])); }
+  function comMineIds() { return new Set(comReadArray(COM_MINE_KEY).map(String)); }
+  function comReadIds() { return new Set(comReadArray(COM_READ_KEY).map(String)); }
+  function comIsMine(id) { return comMineIds().has(String(id)); }
+  function comAddMine(id) { const a = comReadArray(COM_MINE_KEY); a.push(String(id)); comWriteArray(COM_MINE_KEY, a); }
+  function comMarkRead(id) { const a = comReadArray(COM_READ_KEY); a.push(String(id)); comWriteArray(COM_READ_KEY, a); }
+  function comPendingIds() { return comReadArray(COM_PENDING_KEY).map(String); }
+  function comQueue(id) { const a = comPendingIds(); a.push(String(id)); comWriteArray(COM_PENDING_KEY, a); }
+  function comDropPending(ids) {
+    const gone = new Set(ids.map(String));
+    comWriteArray(COM_PENDING_KEY, comPendingIds().filter(id => !gone.has(id)));
+  }
+  function comSetSyncStatus(message, warn) {
+    const el = $("comSyncStatus");
+    if (!el) return;
+    el.textContent = message;
+    el.style.color = warn ? "#e8b4bc" : "";
+  }
+  function comSupabaseReady() {
+    const url = String(COMMENT_SUPABASE.url || "").trim();
+    const key = String(COMMENT_SUPABASE.anonKey || "").trim();
+    return /^https:\/\//i.test(url) && !url.includes("COLE_AQUI") && key.length > 20 && !key.includes("COLE_AQUI");
+  }
+  async function comApi(path, options = {}) {
+    const base = String(COMMENT_SUPABASE.url).trim().replace(/\/+$/, "");
+    const apiKey = String(COMMENT_SUPABASE.anonKey).trim();
+    const headers = {
+      apikey: apiKey,
+      "Content-Type": "application/json",
+      "x-client-info": `AkuNoHana/${COM_DEVICE_ID}`,
+      ...(options.headers || {})
+    };
+    // Chaves anon antigas são JWT; publishable keys novas devem ir somente no apikey.
+    if (apiKey.split(".").length === 3 && !apiKey.startsWith("sb_publishable_")) {
+      headers.Authorization = `Bearer ${apiKey}`;
+    }
+    const response = await fetch(`${base}/rest/v1/${COM_TABLE}${path}`, { ...options, headers });
+    if (!response.ok) {
+      let detail = "";
+      try {
+        const data = await response.json();
+        detail = data.message || data.details || data.hint || JSON.stringify(data);
+      } catch (e) { detail = await response.text().catch(() => ""); }
+      throw new Error(detail || `Supabase respondeu HTTP ${response.status}.`);
+    }
+    if (response.status === 204) return null;
+    const raw = await response.text();
+    return raw ? JSON.parse(raw) : null;
+  }
+  function comLocalById(id) {
+    for (const [key, list] of Object.entries(S.coment || {})) {
+      const [c, p] = key.split("-").map(Number);
+      const item = (list || []).find(x => String(x.id) === String(id));
+      if (item) return { item, c, p };
+    }
+    return null;
+  }
+  function comToRemote(item, c, p) {
+    return {
+      id: String(item.id), chapter: Number(c), page: Number(p),
+      author: String(item.autor || "Sem nome").trim().slice(0, 40) || "Sem nome",
+      body: String(item.texto || "").trim().slice(0, 1000),
+      created_at: item.em || new Date().toISOString(),
+      client_id: COM_DEVICE_ID
+    };
+  }
+  async function comFlushPending() {
+    const ids = comPendingIds();
+    if (!ids.length) return;
+    const rows = ids.map(id => comLocalById(id)).filter(Boolean)
+      .map(({ item, c, p }) => comToRemote(item, c, p))
+      .filter(x => x.body && Number.isInteger(x.chapter) && Number.isInteger(x.page));
+    if (!rows.length) { comDropPending(ids); return; }
+    await comApi("?on_conflict=id", {
+      method: "POST",
+      headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
+      body: JSON.stringify(rows)
+    });
+    comDropPending(ids);
+    lsSet(COM_MIGRATED_KEY, "1");
+  }
+  function comPrepareLegacyComments() {
+    if (lsGet(COM_MIGRATED_KEY) === "1") return;
+    const pending = new Set(comPendingIds());
+    Object.entries(S.coment || {}).forEach(([key, list]) => {
+      const match = /^(\d+)-(\d+)$/.exec(key);
+      if (!match || !Array.isArray(list)) return;
+      list.forEach(item => {
+        if (typeof item.id === "number" || item.id == null || item.id === "") {
+          item.id = `legacy-${COM_DEVICE_ID}-${String(item.id || comUUID())}`;
+          comAddMine(item.id);
+          pending.add(String(item.id));
+        }
+        if (item.lido) comMarkRead(item.id);
+      });
+    });
+    comWriteArray(COM_PENDING_KEY, [...pending]);
+    saveState();
+  }
+  function comReplaceFromRemote(rows) {
+    const oldRead = new Map();
+    Object.values(S.coment || {}).forEach(list => (list || []).forEach(item => oldRead.set(String(item.id), !!item.lido)));
+    const grouped = {};
+    (rows || []).forEach(row => {
+      const key = comKey(Number(row.chapter), Number(row.page));
+      (grouped[key] = grouped[key] || []).push({
+        id: String(row.id), texto: String(row.body || ""), autor: String(row.author || "Sem nome"),
+        em: row.created_at || new Date().toISOString(), lido: oldRead.get(String(row.id)) || comReadIds().has(String(row.id))
+      });
+    });
+    // Preserve unsent comments while the connection is being retried.
+    comPendingIds().forEach(id => {
+      const local = comLocalById(id);
+      if (!local) return;
+      const key = comKey(local.c, local.p);
+      if (!(grouped[key] || []).some(x => String(x.id) === id)) {
+        (grouped[key] = grouped[key] || []).push({ ...local.item, id, lido: !!local.item.lido });
+      }
+    });
+    Object.values(grouped).forEach(list => list.sort((a, b) => new Date(a.em) - new Date(b.em)));
+    S.coment = grouped;
+    saveState();
+    comRefreshAll();
+  }
+  let comSyncBusy = false;
+  async function comSyncRemote() {
+    if (!comSupabaseReady()) {
+      comSetSyncStatus("Sincronização desativada: falta inserir a URL e a chave pública do Supabase no bloco COMMENT_SUPABASE do HTML.");
+      return;
+    }
+    if (comSyncBusy || !navigator.onLine) return;
+    comSyncBusy = true;
+    try {
+      comPrepareLegacyComments();
+      await comFlushPending();
+      const rows = await comApi("?select=id,chapter,page,author,body,created_at&order=created_at.asc&limit=5000", { method: "GET" });
+      comReplaceFromRemote(Array.isArray(rows) ? rows : []);
+      lsSet(COM_MIGRATED_KEY, "1");
+      const hora = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+      comSetSyncStatus(`Sincronizado com a nuvem às ${hora}. Atualização automática a cada 15 segundos.`);
+    } catch (error) {
+      comSetSyncStatus(`Não foi possível sincronizar agora. Os comentários ficam guardados neste aparelho e serão reenviados. ${error.message}`, true);
+    } finally { comSyncBusy = false; }
+  }
   const comNovos = (c, p) => comLista(c, p).filter(x => !x.lido).length;
   function comNaoLidosTotal() {
     let n = 0;
@@ -4091,11 +4261,13 @@
     return `<button type="button" class="com-btn${nu ? " has-new" : ""}" data-com="${comKey(c, p)}">${txt}</button>
       <label class="com-cap-toggle"><input type="checkbox" data-compg="${comKey(c, p)}" ${on ? "checked" : ""}> Comentários nesta página</label>`;
   }
-  // etiqueta no leitor: só "+ comentar" (abre apenas para escrever; os comentários não aparecem aqui)
+  // No leitor, a etiqueta abre apenas a caixa para escrever.
   function placeComTag(el, pg) {
+    if (!el) return;
     const half = el.parentElement;
+    if (!half) return;
     half.querySelectorAll(".com-tag").forEach(n => n.remove());
-    if (!pg || !half || !comPagHabilitada(pg.cap, pg.pg)) return;
+    if (!pg || !comPagHabilitada(pg.cap, pg.pg)) return;
     const b = document.createElement("button");
     b.type = "button";
     b.className = "com-tag";
@@ -4103,14 +4275,15 @@
     b.addEventListener("click", e => { e.stopPropagation(); comAbrir(pg.cap, pg.pg, true); });
     half.appendChild(b);
   }
-  // soEscrever = true: abre só para escrever um comentário novo (leitor); a lista e as ações ficam na aba Páginas
   function comAbrir(c, p, soEscrever) {
     COM.c = c; COM.p = p; COM.soEscrever = !!soEscrever;
     setText("comTitle", soEscrever ? `Novo comentário · Cap. ${c}, pág. ${p}` : `Comentários · Cap. ${c}, pág. ${p}`);
     $("comList").hidden = COM.soEscrever;
-    $("comAutor").value = localStorage.getItem("akuComAutor") || "";
+    $("comAutor").value = lsGet("akuComAutor") || "";
     $("comTexto").value = "";
     comRenderList();
+    if (comSupabaseReady()) comSetSyncStatus("Conectando e atualizando comentários…");
+    else comSetSyncStatus("Comentários ainda ficam apenas neste aparelho até configurar o Supabase.");
     $("comBox").hidden = false;
     setTimeout(() => $("comTexto").focus(), 50);
   }
@@ -4120,33 +4293,63 @@
     if (!lista.length) { box.innerHTML = `<p class="hint">Nenhum comentário nesta página ainda.</p>`; return; }
     box.innerHTML = lista.map(x => {
       const quando = new Date(x.em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-      return `<div class="com-item${x.lido ? "" : " new"}" data-id="${x.id}">
+      const apagar = comIsMine(x.id) ? `<button type="button" class="danger" data-cact="apagar" data-id="${escHTML(x.id)}">Apagar</button>` : "";
+      return `<div class="com-item${x.lido ? "" : " new"}" data-id="${escHTML(x.id)}">
         <div class="com-meta"><strong>${escHTML(x.autor || "Sem nome")}</strong> · ${quando}${x.lido ? "" : " · novo"}</div>
         <div class="com-text">${escHTML(x.texto)}</div>
         <div class="com-acts">
-          ${x.lido ? "" : `<button type="button" class="ghost small" data-cact="ignorar" data-id="${x.id}">Ignorar</button>`}
-          <button type="button" class="danger" data-cact="apagar" data-id="${x.id}">Apagar</button>
+          ${x.lido ? "" : `<button type="button" class="ghost small" data-cact="ignorar" data-id="${escHTML(x.id)}">Ignorar</button>`}
+          ${apagar}
         </div>
       </div>`;
     }).join("");
   }
-  function comAdd(c, p, texto, autor) {
+  async function comAdd(c, p, texto, autor) {
     const key = comKey(c, p);
     S.coment = S.coment || {};
-    (S.coment[key] = S.coment[key] || []).push({ id: Date.now() + Math.floor(Math.random() * 1000), texto, autor, em: new Date().toISOString(), lido: false });
+    const item = { id: `comment-${comUUID()}`, texto, autor, em: new Date().toISOString(), lido: false };
+    (S.coment[key] = S.coment[key] || []).push(item);
+    comAddMine(item.id);
+    comQueue(item.id);
     updateAll();
+    comRenderList();
+    if (!comSupabaseReady()) {
+      toast("Comentário salvo neste aparelho. Configure o Supabase para compartilhar com outros aparelhos.");
+      return;
+    }
+    try {
+      await comFlushPending();
+      await comSyncRemote();
+      toast("Comentário enviado e sincronizado.", "ok");
+    } catch (e) {
+      comSetSyncStatus(`Comentário guardado neste aparelho; a sincronização será tentada novamente. ${e.message}`, true);
+      toast("Comentário salvo aqui; a sincronização será tentada novamente.");
+    }
   }
   function comSetRead(c, p, id) {
     const lista = comLista(c, p);
     const it = lista.find(x => String(x.id) === String(id));
-    if (it) it.lido = true;
+    if (it) { it.lido = true; comMarkRead(it.id); }
     updateAll();
   }
-  function comRemove(c, p, id) {
+  async function comRemove(c, p, id) {
     const key = comKey(c, p);
-    S.coment[key] = comLista(c, p).filter(x => String(x.id) !== String(id));
+    const idText = String(id);
+    if (!comIsMine(idText)) { toast("Só é possível apagar comentários enviados por este aparelho."); return; }
+    const pending = comPendingIds();
+    if (!pending.includes(idText)) {
+      try {
+        await comApi(`?id=eq.${encodeURIComponent(idText)}`, { method: "DELETE", headers: { Prefer: "return=minimal" } });
+      } catch (e) { toast(`Não consegui apagar na nuvem: ${e.message}`); return; }
+    }
+    comDropPending([idText]);
+    S.coment[key] = comLista(c, p).filter(x => String(x.id) !== idText);
     if (!S.coment[key].length) delete S.coment[key];
+    comWriteArray(COM_MINE_KEY, comReadArray(COM_MINE_KEY).filter(x => String(x) !== idText));
+    comWriteArray(COM_READ_KEY, comReadArray(COM_READ_KEY).filter(x => String(x) !== idText));
     updateAll();
+    comRenderList();
+    toast("Comentário apagado.", "ok");
   }
   function comRefreshAll() {
     comRenderList();
@@ -4165,13 +4368,12 @@
     comRenderList();
     comRefreshAll();
     if (COM.soEscrever) $("comBox").hidden = true;
-    toast("Comentário enviado.", "ok");
   });
-  on("comList", "click", e => {
+  on("comList", "click", async e => {
     const b = e.target.closest("[data-cact]");
     if (!b) return;
     if (b.dataset.cact === "ignorar") comSetRead(COM.c, COM.p, b.dataset.id);
-    else if (b.dataset.cact === "apagar") comRemove(COM.c, COM.p, b.dataset.id);
+    else if (b.dataset.cact === "apagar") await comRemove(COM.c, COM.p, b.dataset.id);
     comRenderList();
     comRefreshAll();
   });
@@ -4205,6 +4407,10 @@
   setPlanKind("cap");
   renderChapterTable();
   updateAll();
+  comSyncRemote();
+  setInterval(() => { if (!document.hidden) comSyncRemote(); }, 15000);
+  window.addEventListener("online", comSyncRemote);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) comSyncRemote(); });
   setInterval(updateAll, 60000);
   { let on = false; try { on = sessionStorage.getItem("akuEditor") === "1"; } catch (e) {} setEditor(on, true); }
   // traz o que foi publicado; no modo leitura isso passa a valer na estante e no leitor
