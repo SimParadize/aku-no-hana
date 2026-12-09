@@ -481,6 +481,24 @@
   .pub-help { font-size: .76rem; color: var(--mute); line-height: 1.55; margin: 0; }
   .pub-help code { color: var(--bone); }
   .modal-card input[type="text"], .modal-card input[type="password"] { width: 100%; box-sizing: border-box; }
+
+  /* comentários: aviso amarelo na aba Páginas, borda e etiqueta nas páginas */
+  .tab-badge { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 6px; background: #f5c518; color: #000; font-size: .68rem; font-weight: 900; line-height: 18px; text-align: center; border: 2px solid #000; border-radius: 0; vertical-align: middle; }
+  .tab-badge[hidden] { display: none; }
+  .thumb.com-new { outline: 3px solid #f5c518; outline-offset: 2px; box-shadow: 0 0 0 4px rgba(245, 197, 24, .25); }
+  .com-btn { margin-top: 6px; width: 100%; background: #000; color: var(--bone); border: 1px solid #3a3a3a; font-size: .7rem; padding: 6px 8px; text-transform: none; letter-spacing: .02em; box-shadow: none; }
+  .com-btn.has-new { border-color: #f5c518; color: #f5c518; }
+  .com-cap-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; color: var(--mute); }
+  .com-cap-toggle input { width: auto; }
+  .com-card { max-width: 560px; }
+  .com-list { max-height: 45vh; overflow: auto; margin-bottom: 14px; }
+  .com-item { border: 1px solid #2a2a2a; border-left: 3px solid #2a2a2a; background: #000; padding: 10px 12px; margin-bottom: 8px; }
+  .com-item.new { border-left-color: #f5c518; border-color: #f5c518; }
+  .com-meta { font-size: .72rem; color: var(--mute); margin-bottom: 4px; }
+  .com-text { white-space: pre-wrap; font-size: .9rem; margin-bottom: 8px; }
+  .com-acts { display: flex; gap: 8px; }
+  .com-acts button { font-size: .7rem; }
+  .com-tag { position: absolute; left: 8px; bottom: 8px; z-index: 6; background: #000; color: var(--bone); border: 1px solid var(--bone); font-size: .7rem; padding: 4px 8px; text-transform: none; letter-spacing: .02em; box-shadow: none; border-radius: 0; }
 </style>
 </head>
 <body class="read-only">
@@ -632,7 +650,7 @@
   <nav class="tabs" role="tablist">
     <button type="button" class="tab active" data-view="viewPanel">Painel</button>
     <button type="button" class="tab" data-view="viewShelf">Estante</button>
-    <button type="button" class="tab" data-view="viewPages">Páginas</button>
+    <button type="button" class="tab" data-view="viewPages">Páginas <span class="tab-badge" id="tabBadgePages" hidden>0</span></button>
   </nav>
   <div class="hdr-actions">
     <button type="button" class="ghost small" id="btnEditor">Modo editor</button>
@@ -1160,6 +1178,18 @@
     </div>
   </div>
 </div>
+<div class="modal" id="comBox" hidden>
+  <div class="modal-card com-card">
+    <h2 id="comTitle">Comentários</h2>
+    <div class="com-list" id="comList"></div>
+    <div class="field"><label for="comAutor">Seu nome</label><input type="text" id="comAutor" maxlength="40" /></div>
+    <div class="field"><label for="comTexto">Novo comentário</label><textarea id="comTexto" rows="3" maxlength="1000"></textarea></div>
+    <div class="actions">
+      <button type="button" id="btnComEnviar">Enviar comentário</button>
+      <button type="button" class="ghost" id="btnComFechar">Fechar</button>
+    </div>
+  </div>
+</div>
 <div class="toast" id="toast" role="status"></div>
 <input type="file" id="pageFile" accept="image/*" hidden />
 <input type="file" id="addFiles" accept="image/*" multiple hidden />
@@ -1257,6 +1287,7 @@
     return {
       done: Array(TOTAL).fill(0), chapterPages: [...DEFAULT_CHAPTER_PAGES], volEnds: [...DEFAULT_VOL_ENDS],
       minutosPorPag: 8, offPeriods: [], goals: [], plans: [], log: {}, rtl: true, readDirV3: true,
+      coment: {}, comentOff: {},
       ritmo: { modo: "medido", pags: 10, caps: 0.5, at: 0, periodo: "14", dias: 14 }
     };
   }
@@ -1281,6 +1312,8 @@
     if (!Array.isArray(out.goals)) out.goals = [];
     delete out.tomb;
     out.minutosPorPag = Number(out.minutosPorPag) > 0 ? Number(out.minutosPorPag) : 8;
+    if (!out.coment || typeof out.coment !== "object") out.coment = {};
+    if (!out.comentOff || typeof out.comentOff !== "object") out.comentOff = {};
     if (!out.ritmo || typeof out.ritmo !== "object") out.ritmo = { modo: "medido", pags: 10, caps: 0.5, at: 0, periodo: "14", dias: 14 };
     if (!["7", "14", "30", "60", "90", "0", "custom"].includes(String(out.ritmo.periodo))) out.ritmo.periodo = "14";
     if (!(Number(out.ritmo.dias) > 0)) out.ritmo.dias = 14;
@@ -1761,6 +1794,7 @@
   }
 
   function updateAll() {
+    comUpdateBadge();
     SCHED = new WeakMap();
     const cap = curCap(), idx = cap - 1;
     const totalCap = S.chapterPages[idx], doneCap = S.done[idx];
@@ -2192,6 +2226,8 @@
     $("viewMode").value = VIEW.single ? "single" : "full";
     fillPage($("pL"), sd.L);
     fillPage($("pR"), sd.R);
+    placeComTag($("pL"), sd.L);
+    placeComTag($("pR"), sd.R);
     let info = "";
     if (sp) {
       const from = sp.a.idx, to = sp.b ? sp.b.idx : sp.a.idx;
@@ -2539,13 +2575,13 @@
       const grid = sec.querySelector(".thumbs");
       for (let p = 1; p <= T; p++) {
         const t = document.createElement("div");
-        t.className = "thumb" + (have.has(p) ? "" : " todo");
+        t.className = "thumb" + (have.has(p) ? "" : " todo") + (comNovos(c, p) ? " com-new" : "");
         t.innerHTML = `<div class="thumb-img" data-key="${c}-${p}"><span>${p}</span></div>
           <div class="thumb-lbl"><span>pág. ${p}</span><span>${have.has(p) ? "importada" : "pendente"}</span></div>
           <div class="thumb-act">
             <button type="button" class="ghost small" data-act="replace" data-cap="${c}" data-pg="${p}">Trocar</button>
             <button type="button" class="danger" data-act="remove" data-cap="${c}" data-pg="${p}">Remover</button>
-          </div>`;
+          </div>${comRowHTML(c, p)}`;
         grid.appendChild(t);
         const el = t.querySelector(".thumb-img");
         const key = el.dataset.key;
@@ -4025,6 +4061,136 @@
   }
   on("btnEditorOk", "click", tryEditor);
   on("editorPass", "keydown", e => { if (e.key === "Enter") tryEditor(); });
+
+  // ---------- comentários por página ----------
+  // cada página tem uma lista de comentários; o capítulo pode desligar os comentários
+  const COM = { c: 0, p: 0 };
+  const escHTML = t => String(t).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[ch]));
+  const comKey = (c, p) => `${c}-${p}`;
+  const comLista = (c, p) => (S.coment && S.coment[comKey(c, p)]) || [];
+  const comPagHabilitada = (c, p) => !(S.comentOff && S.comentOff[comKey(c, p)]);
+  const comNovos = (c, p) => comLista(c, p).filter(x => !x.lido).length;
+  function comNaoLidosTotal() {
+    let n = 0;
+    Object.values(S.coment || {}).forEach(lista => lista.forEach(x => { if (!x.lido) n++; }));
+    return n;
+  }
+  function comUpdateBadge() {
+    const el = $("tabBadgePages");
+    if (!el) return;
+    const n = comNaoLidosTotal();
+    el.hidden = n === 0;
+    el.textContent = String(n);
+    el.title = n ? `${n} comentário(s) novo(s)` : "";
+  }
+  function comRowHTML(c, p) {
+    const lista = comLista(c, p);
+    const nu = lista.filter(x => !x.lido).length;
+    const txt = lista.length === 0 ? "Comentar" : `${lista.length} comentário${lista.length > 1 ? "s" : ""}` + (nu ? ` · ${nu} novo${nu > 1 ? "s" : ""}` : "");
+    const on = comPagHabilitada(c, p);
+    return `<button type="button" class="com-btn${nu ? " has-new" : ""}" data-com="${comKey(c, p)}">${txt}</button>
+      <label class="com-cap-toggle"><input type="checkbox" data-compg="${comKey(c, p)}" ${on ? "checked" : ""}> Comentários nesta página</label>`;
+  }
+  // etiqueta no leitor: só "+ comentar" (abre apenas para escrever; os comentários não aparecem aqui)
+  function placeComTag(el, pg) {
+    const half = el.parentElement;
+    half.querySelectorAll(".com-tag").forEach(n => n.remove());
+    if (!pg || !half || !comPagHabilitada(pg.cap, pg.pg)) return;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "com-tag";
+    b.textContent = "+ comentar";
+    b.addEventListener("click", e => { e.stopPropagation(); comAbrir(pg.cap, pg.pg, true); });
+    half.appendChild(b);
+  }
+  // soEscrever = true: abre só para escrever um comentário novo (leitor); a lista e as ações ficam na aba Páginas
+  function comAbrir(c, p, soEscrever) {
+    COM.c = c; COM.p = p; COM.soEscrever = !!soEscrever;
+    setText("comTitle", soEscrever ? `Novo comentário · Cap. ${c}, pág. ${p}` : `Comentários · Cap. ${c}, pág. ${p}`);
+    $("comList").hidden = COM.soEscrever;
+    $("comAutor").value = localStorage.getItem("akuComAutor") || "";
+    $("comTexto").value = "";
+    comRenderList();
+    $("comBox").hidden = false;
+    setTimeout(() => $("comTexto").focus(), 50);
+  }
+  function comRenderList() {
+    const lista = comLista(COM.c, COM.p);
+    const box = $("comList");
+    if (!lista.length) { box.innerHTML = `<p class="hint">Nenhum comentário nesta página ainda.</p>`; return; }
+    box.innerHTML = lista.map(x => {
+      const quando = new Date(x.em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+      return `<div class="com-item${x.lido ? "" : " new"}" data-id="${x.id}">
+        <div class="com-meta"><strong>${escHTML(x.autor || "Sem nome")}</strong> · ${quando}${x.lido ? "" : " · novo"}</div>
+        <div class="com-text">${escHTML(x.texto)}</div>
+        <div class="com-acts">
+          ${x.lido ? "" : `<button type="button" class="ghost small" data-cact="ignorar" data-id="${x.id}">Ignorar</button>`}
+          <button type="button" class="danger" data-cact="apagar" data-id="${x.id}">Apagar</button>
+        </div>
+      </div>`;
+    }).join("");
+  }
+  function comAdd(c, p, texto, autor) {
+    const key = comKey(c, p);
+    S.coment = S.coment || {};
+    (S.coment[key] = S.coment[key] || []).push({ id: Date.now() + Math.floor(Math.random() * 1000), texto, autor, em: new Date().toISOString(), lido: false });
+    updateAll();
+  }
+  function comSetRead(c, p, id) {
+    const lista = comLista(c, p);
+    const it = lista.find(x => String(x.id) === String(id));
+    if (it) it.lido = true;
+    updateAll();
+  }
+  function comRemove(c, p, id) {
+    const key = comKey(c, p);
+    S.coment[key] = comLista(c, p).filter(x => String(x.id) !== String(id));
+    if (!S.coment[key].length) delete S.coment[key];
+    updateAll();
+  }
+  function comRefreshAll() {
+    comRenderList();
+    if (RD.vol !== null) renderReader();
+    if (!$("viewPages").hidden) renderPages();
+  }
+  on("btnComFechar", "click", () => { $("comBox").hidden = true; });
+  on("comBox", "click", e => { if (e.target === $("comBox")) $("comBox").hidden = true; });
+  on("btnComEnviar", "click", () => {
+    const texto = $("comTexto").value.trim();
+    if (!texto) { toast("Escreva o comentário antes de enviar."); return; }
+    const autor = $("comAutor").value.trim() || "Sem nome";
+    try { localStorage.setItem("akuComAutor", autor); } catch (e) {}
+    comAdd(COM.c, COM.p, texto, autor);
+    $("comTexto").value = "";
+    comRenderList();
+    comRefreshAll();
+    if (COM.soEscrever) $("comBox").hidden = true;
+    toast("Comentário enviado.", "ok");
+  });
+  on("comList", "click", e => {
+    const b = e.target.closest("[data-cact]");
+    if (!b) return;
+    if (b.dataset.cact === "ignorar") comSetRead(COM.c, COM.p, b.dataset.id);
+    else if (b.dataset.cact === "apagar") comRemove(COM.c, COM.p, b.dataset.id);
+    comRenderList();
+    comRefreshAll();
+  });
+  $("pgChapters").addEventListener("click", e => {
+    const b = e.target.closest("[data-com]");
+    if (!b) return;
+    const [c, p] = b.dataset.com.split("-").map(Number);
+    comAbrir(c, p);
+  });
+  $("pgChapters").addEventListener("change", e => {
+    const cb = e.target.closest("[data-compg]");
+    if (!cb) return;
+    S.comentOff = S.comentOff || {};
+    if (cb.checked) delete S.comentOff[cb.dataset.compg];
+    else S.comentOff[cb.dataset.compg] = true;
+    updateAll();
+    if (RD.vol !== null) renderReader();
+    toast(cb.checked ? "Comentários habilitados nesta página." : "Comentários desabilitados nesta página.", "ok");
+  });
 
   // ---------- início ----------
   loadState();
