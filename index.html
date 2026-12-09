@@ -4046,6 +4046,7 @@
     try { if (on) sessionStorage.setItem("akuEditor", "1"); else sessionStorage.removeItem("akuEditor"); } catch (e) {}
     if (!on) switchView("viewShelf");
     else if (!silent) switchView("viewPanel");
+    if ($("comBox") && !$("comBox").hidden) comRenderList();
     if (on && !silent) atualizarDaNuvem();
     if (!silent) toast(on ? "Modo editor ligado." : "Modo leitura: só a estante.", "ok");
   }
@@ -4128,7 +4129,9 @@
     const headers = {
       apikey: apiKey,
       "Content-Type": "application/json",
-      "x-client-info": `AkuNoHana/${COM_DEVICE_ID}`,
+      // O terceiro segmento sinaliza o modo editor para as políticas da tabela.
+      // Isso libera gestão total no editor; ver observação de segurança no SQL.
+      "x-client-info": `AkuNoHana/${COM_DEVICE_ID}${isEditor() ? "/editor" : ""}`,
       ...(options.headers || {})
     };
     // A chave anon antiga é um JWT. A Publishable key nova é enviada no apikey.
@@ -4206,7 +4209,9 @@
       const key = comKey(Number(row.chapter), Number(row.page));
       (grouped[key] = grouped[key] || []).push({
         id: String(row.id), texto: String(row.body || ""), autor: String(row.author || "Sem nome"),
-        em: row.created_at || new Date().toISOString(), lido: oldRead.get(String(row.id)) || comReadIds().has(String(row.id))
+        em: row.created_at || new Date().toISOString(),
+        lido: oldRead.get(String(row.id)) || comReadIds().has(String(row.id)),
+        resolvido: !!row.resolved
       });
     });
     // Preserve unsent comments while the connection is being retried.
@@ -4215,7 +4220,7 @@
       if (!local) return;
       const key = comKey(local.c, local.p);
       if (!(grouped[key] || []).some(x => String(x.id) === id)) {
-        (grouped[key] = grouped[key] || []).push({ ...local.item, id, lido: !!local.item.lido });
+        (grouped[key] = grouped[key] || []).push({ ...local.item, id, lido: !!local.item.lido, resolvido: !!local.item.resolvido });
       }
     });
     Object.values(grouped).forEach(list => list.sort((a, b) => new Date(a.em) - new Date(b.em)));
@@ -4234,7 +4239,7 @@
     try {
       comPrepareLegacyComments();
       await comFlushPending();
-      const rows = await comApi("?select=id,chapter,page,author,body,created_at&order=created_at.asc&limit=5000", { method: "GET" });
+      const rows = await comApi("?select=id,chapter,page,author,body,created_at,resolved&order=created_at.asc&limit=5000", { method: "GET" });
       comReplaceFromRemote(Array.isArray(rows) ? rows : []);
       lsSet(COM_MIGRATED_KEY, "1");
       const hora = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
@@ -4245,10 +4250,10 @@
       return false;
     } finally { comSyncBusy = false; }
   }
-  const comNovos = (c, p) => comLista(c, p).filter(x => !x.lido).length;
+  const comNovos = (c, p) => comLista(c, p).filter(x => !x.lido && !x.resolvido).length;
   function comNaoLidosTotal() {
     let n = 0;
-    Object.values(S.coment || {}).forEach(lista => lista.forEach(x => { if (!x.lido) n++; }));
+    Object.values(S.coment || {}).forEach(lista => lista.forEach(x => { if (!x.lido && !x.resolvido) n++; }));
     return n;
   }
   function comUpdateBadge() {
@@ -4261,7 +4266,7 @@
   }
   function comRowHTML(c, p) {
     const lista = comLista(c, p);
-    const nu = lista.filter(x => !x.lido).length;
+    const nu = lista.filter(x => !x.lido && !x.resolvido).length;
     const txt = lista.length === 0 ? "Comentar" : `${lista.length} comentário${lista.length > 1 ? "s" : ""}` + (nu ? ` · ${nu} novo${nu > 1 ? "s" : ""}` : "");
     const on = comPagHabilitada(c, p);
     return `<button type="button" class="com-btn${nu ? " has-new" : ""}" data-com="${comKey(c, p)}">${txt}</button>
@@ -4297,23 +4302,27 @@
     const lista = comLista(COM.c, COM.p);
     const box = $("comList");
     if (!lista.length) { box.innerHTML = `<p class="hint">Nenhum comentário nesta página ainda.</p>`; return; }
+    const editor = isEditor();
     box.innerHTML = lista.map(x => {
       const quando = new Date(x.em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-      const apagar = comIsMine(x.id) ? `<button type="button" class="danger" data-cact="apagar" data-id="${escHTML(x.id)}">Apagar</button>` : "";
-      return `<div class="com-item${x.lido ? "" : " new"}" data-id="${escHTML(x.id)}">
-        <div class="com-meta"><strong>${escHTML(x.autor || "Sem nome")}</strong> · ${quando}${x.lido ? "" : " · novo"}</div>
+      const status = x.resolvido ? " · concluído" : (x.lido ? " · lido neste aparelho" : " · novo");
+      const prontoBtn = editor
+        ? `<button type="button" class="ghost small" data-cact="${x.resolvido ? "reabrir" : "pronto"}" data-id="${escHTML(x.id)}">${x.resolvido ? "Reabrir" : "Marcar como pronto"}</button>`
+        : (!x.lido && !x.resolvido ? `<button type="button" class="ghost small" data-cact="ignorar" data-id="${escHTML(x.id)}">Marcar como lido</button>` : "");
+      const apagar = (editor || comIsMine(x.id))
+        ? `<button type="button" class="danger" data-cact="apagar" data-id="${escHTML(x.id)}">Apagar</button>`
+        : "";
+      return `<div class="com-item${x.resolvido ? "" : (x.lido ? "" : " new")}" data-id="${escHTML(x.id)}">
+        <div class="com-meta"><strong>${escHTML(x.autor || "Sem nome")}</strong> · ${quando}${status}</div>
         <div class="com-text">${escHTML(x.texto)}</div>
-        <div class="com-acts">
-          ${x.lido ? "" : `<button type="button" class="ghost small" data-cact="ignorar" data-id="${escHTML(x.id)}">Ignorar</button>`}
-          ${apagar}
-        </div>
+        <div class="com-acts">${prontoBtn}${apagar}</div>
       </div>`;
     }).join("");
   }
   async function comAdd(c, p, texto, autor) {
     const key = comKey(c, p);
     S.coment = S.coment || {};
-    const item = { id: `comment-${comUUID()}`, texto, autor, em: new Date().toISOString(), lido: false };
+    const item = { id: `comment-${comUUID()}`, texto, autor, em: new Date().toISOString(), lido: false, resolvido: false };
     (S.coment[key] = S.coment[key] || []).push(item);
     comAddMine(item.id);
     comQueue(item.id);
@@ -4333,27 +4342,71 @@
   function comSetRead(c, p, id) {
     const lista = comLista(c, p);
     const it = lista.find(x => String(x.id) === String(id));
-    if (it) { it.lido = true; comMarkRead(it.id); }
+    if (!it) return;
+    if (!it.lido) {
+      it.lido = true;
+      comMarkRead(it.id);
+      // O estado de leitura é individual por aparelho e precisa sobreviver a recargas.
+      saveState();
+    }
     updateAll();
+    comRenderList();
+  }
+  async function comSetResolved(c, p, id, resolved) {
+    if (!isEditor()) { toast("Entre no modo editor para marcar comentários como prontos."); return false; }
+    const lista = comLista(c, p);
+    const it = lista.find(x => String(x.id) === String(id));
+    if (!it) return false;
+    try {
+      const changed = await comApi(`?id=eq.${encodeURIComponent(String(id))}&select=id,resolved`, {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({ resolved: !!resolved })
+      });
+      if (!Array.isArray(changed) || !changed.some(row => String(row.id) === String(id))) {
+        throw new Error("O Supabase não confirmou a alteração. Confira GRANT UPDATE e a política de edição.");
+      }
+      it.resolvido = !!resolved;
+      saveState();
+      updateAll();
+      comRenderList();
+      toast(resolved ? "Comentário marcado como pronto." : "Comentário reaberto.", "ok");
+      return true;
+    } catch (error) {
+      toast(`Não consegui atualizar o comentário: ${error.message}`);
+      return false;
+    }
   }
   async function comRemove(c, p, id) {
     const key = comKey(c, p);
     const idText = String(id);
-    if (!comIsMine(idText)) { toast("Só é possível apagar comentários enviados por este aparelho."); return; }
+    if (!isEditor() && !comIsMine(idText)) { toast("No modo leitura, só é possível apagar comentários enviados por este aparelho."); return false; }
     const pending = comPendingIds();
     if (!pending.includes(idText)) {
       try {
-        await comApi(`?id=eq.${encodeURIComponent(idText)}`, { method: "DELETE", headers: { Prefer: "return=minimal" } });
-      } catch (e) { toast(`Não consegui apagar na nuvem: ${e.message}`); return; }
+        // return=representation permite detectar quando a RLS não encontrou/permitiu apagar a linha.
+        const deleted = await comApi(`?id=eq.${encodeURIComponent(idText)}&select=id`, {
+          method: "DELETE",
+          headers: { Prefer: "return=representation" }
+        });
+        if (!Array.isArray(deleted) || !deleted.some(row => String(row.id) === idText)) {
+          throw new Error("O Supabase não confirmou a exclusão. Confira GRANT DELETE e a política 'aku hana comments: device deletes'.");
+        }
+      } catch (e) {
+        toast(`Não consegui apagar na nuvem: ${e.message}`);
+        return false;
+      }
     }
     comDropPending([idText]);
     S.coment[key] = comLista(c, p).filter(x => String(x.id) !== idText);
     if (!S.coment[key].length) delete S.coment[key];
     comWriteArray(COM_MINE_KEY, comReadArray(COM_MINE_KEY).filter(x => String(x) !== idText));
     comWriteArray(COM_READ_KEY, comReadArray(COM_READ_KEY).filter(x => String(x) !== idText));
+    saveState();
     updateAll();
     comRenderList();
     toast("Comentário apagado.", "ok");
+    return true;
   }
   function comRefreshAll() {
     comRenderList();
@@ -4375,11 +4428,20 @@
   });
   on("comList", "click", async e => {
     const b = e.target.closest("[data-cact]");
-    if (!b) return;
-    if (b.dataset.cact === "ignorar") comSetRead(COM.c, COM.p, b.dataset.id);
-    else if (b.dataset.cact === "apagar") await comRemove(COM.c, COM.p, b.dataset.id);
-    comRenderList();
-    comRefreshAll();
+    if (!b || b.disabled) return;
+    if (b.dataset.cact === "ignorar") {
+      b.disabled = true;
+      comSetRead(COM.c, COM.p, b.dataset.id);
+      comRefreshAll();
+    } else if (b.dataset.cact === "pronto" || b.dataset.cact === "reabrir") {
+      b.disabled = true;
+      await comSetResolved(COM.c, COM.p, b.dataset.id, b.dataset.cact === "pronto");
+      comRefreshAll();
+    } else if (b.dataset.cact === "apagar") {
+      b.disabled = true;
+      await comRemove(COM.c, COM.p, b.dataset.id);
+      comRefreshAll();
+    }
   });
   $("pgChapters").addEventListener("click", e => {
     const b = e.target.closest("[data-com]");
