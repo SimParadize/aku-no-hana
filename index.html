@@ -501,6 +501,30 @@
   .com-acts { display: flex; gap: 8px; }
   .com-acts button { font-size: .7rem; }
   .com-tag { position: absolute; left: 8px; bottom: 8px; z-index: 6; background: #000; color: var(--bone); border: 1px solid var(--bone); font-size: .7rem; padding: 4px 8px; text-transform: none; letter-spacing: .02em; box-shadow: none; border-radius: 0; }
+  /* marcadores de página */
+  .mk-panel { padding: 14px 18px; gap: 10px; }
+  .mk-panel::after { display: none; }
+  .mk-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px; }
+  .mk-head h2 small { margin-left: 8px; }
+  .mk-last { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: .74rem; color: var(--mute); }
+  .mk-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 96px; overflow-y: auto; }
+  .mk-chip { display: inline-flex; align-items: stretch; background: #000; border: 2px solid #2a2a2a; border-left: 6px solid var(--mk, #2a2a2a); min-width: 0; max-width: 100%; }
+  .mk-chip button { background: transparent; color: var(--bone); border: 0; box-shadow: none; text-transform: none; letter-spacing: .01em; font-size: .76rem; font-weight: 600; padding: 5px 9px; min-width: 0; }
+  .mk-chip button:hover { background: rgba(255, 255, 255, .08); transform: none; box-shadow: none; }
+  .mk-chip button[data-mk="go"] { text-align: left; overflow-wrap: anywhere; }
+  .mk-chip button[data-mk="go"] em { font-style: normal; font-weight: 400; color: var(--mute); margin-left: 6px; }
+  .mk-chip button[data-mk="edit"] { border-left: 1px solid #2a2a2a; padding: 5px 8px; color: var(--mute); }
+  .mk-lbl { font-size: .76rem; color: var(--mute); letter-spacing: .02em; }
+  .mk-colors { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 4px 2px; }
+  .mk-sw { width: 30px; height: 30px; padding: 0; border: 2px solid #000; border-radius: 0; box-shadow: none; }
+  .mk-sw:hover, .mk-sw:active { transform: none; box-shadow: none; }
+  .mk-sw[aria-pressed="true"] { outline: 3px solid var(--bone); outline-offset: 2px; }
+  .mk-colors input[type="color"] { width: 38px; height: 32px; padding: 2px; cursor: pointer; }
+  #mkBox { z-index: 400; }
+  .mk-ribbon { position: absolute; top: 0; width: 20px; height: 38px; padding: 0; border: 0; border-radius: 0; box-shadow: none; z-index: 7; cursor: pointer; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%); }
+  .mk-ribbon:hover, .mk-ribbon:active { transform: none; box-shadow: none; filter: brightness(1.15); }
+  .mk-ribbon.mk-r { right: calc(18px + var(--i, 0) * 24px); }
+  .mk-ribbon.mk-l { left: calc(18px + var(--i, 0) * 24px); }
 </style>
 </head>
 <body class="read-only">
@@ -996,6 +1020,13 @@
 
 <!-- ============ ESTANTE ============ -->
 <main id="viewShelf" hidden>
+  <section class="card mk-panel" id="mkPanel">
+    <div class="mk-head">
+      <h2>Marcadores <small id="mkCount"></small></h2>
+      <div class="mk-last" id="mkLast"></div>
+    </div>
+    <div class="mk-chips" id="mkList"></div>
+  </section>
   <section class="card" id="shelfSection">
     <div class="card-header">
       <h2>Estante <small>cada volume abre como um livro, com a primeira página como capa</small></h2>
@@ -1022,6 +1053,7 @@
         <select id="viewMode" aria-label="Modo de leitura"><option value="full">Livro completo</option><option value="single">Página única</option></select>
         <button type="button" class="ghost small" id="btnDir"></button>
         <button type="button" class="ghost small" id="btnZoom" aria-pressed="false">Zoom 2×</button>
+        <button type="button" class="ghost small" id="btnMark">+ Marcador</button>
         <button type="button" class="ghost small" id="btnFull">Tela cheia</button>
       </div>
     </div>
@@ -1190,6 +1222,20 @@
     <div class="actions">
       <button type="button" id="btnComEnviar">Enviar comentário</button>
       <button type="button" class="ghost" id="btnComFechar">Fechar</button>
+    </div>
+  </div>
+</div>
+<div class="modal" id="mkBox" hidden>
+  <div class="modal-card">
+    <h2 id="mkTitle">Novo marcador</h2>
+    <p class="hint" id="mkWhere"></p>
+    <div class="field" id="mkPgField" hidden><label for="mkPg">Página</label><select id="mkPg"></select></div>
+    <div class="field"><label for="mkLabel">Legenda</label><input type="text" id="mkLabel" maxlength="60" placeholder="Ex.: cena do ônibus, revisar balão" autocomplete="off" /></div>
+    <div class="field"><span class="mk-lbl">Cor</span><div class="mk-colors" id="mkColors" role="group" aria-label="Cor do marcador"></div></div>
+    <div class="actions">
+      <button type="button" id="btnMkSave">Salvar marcador</button>
+      <button type="button" class="ghost" id="btnMkCancel">Cancelar</button>
+      <button type="button" class="danger" id="btnMkDel" hidden>Apagar</button>
     </div>
   </div>
 </div>
@@ -2029,6 +2075,7 @@
 
   // ---------- ESTANTE ----------
   function renderShelf() {
+    renderMarks();
     const grid = $("shelfGrid");
     let html = "";
     for (let v = 1; v <= volCount(); v++) {
@@ -2237,6 +2284,9 @@
     fillPage($("pR"), sd.R);
     placeComTag($("pL"), sd.L);
     placeComTag($("pR"), sd.R);
+    placeMarkRibbon($("pL"), sd.L, "mk-l");
+    placeMarkRibbon($("pR"), sd.R, "mk-r");
+    recordLast(sp);
     let info = "";
     if (sp) {
       const from = sp.a.idx, to = sp.b ? sp.b.idx : sp.a.idx;
@@ -2524,10 +2574,12 @@
     B3D.ry = reduceMotion() ? B3D_BASE.ry : 0; B3D.rx = reduceMotion() ? B3D_BASE.rx : 0;
     showB3D(true);
     $("bookArea").hidden = false;
+    $("mkPanel").hidden = true;
     setCoverArt();
-    refreshReader();
+    const ready = refreshReader();
     if (!PULL.flying) window.scrollTo(0, 0); // no voo, a página fica onde está
     enterBook();
+    return ready;
   }
   // volta para a estante: o livro gira para ser analisado e sai pela mesma pose de quando foi puxado
   async function backToShelf() {
@@ -2647,7 +2699,7 @@
     $("viewPages").hidden = id !== "viewPages";
     if (id === "viewShelf") {
       if (RD.vol === null) { $("shelfSection").hidden = false; $("bookArea").hidden = true; renderShelf(); }
-      else { $("shelfSection").hidden = true; $("bookArea").hidden = false; refreshReader(); }
+      else { $("shelfSection").hidden = true; $("mkPanel").hidden = true; $("bookArea").hidden = false; refreshReader(); }
     }
     if (id === "viewPages") renderPages();
   }
@@ -3054,6 +3106,7 @@
   on("gotoPg", "keydown", e => { if (e.key === "Enter") { e.preventDefault(); gotoFromInput(); } });
   document.addEventListener("keydown", e => {
     if ($("bookArea").hidden) return;
+    if (!$("mkBox").hidden) return;
     if (e.target && e.target.tagName === "INPUT") return;
     if (e.key === "ArrowRight") { e.preventDefault(); if (S.rtl) prevPage(); else nextPage(); }
     if (e.key === "ArrowLeft") { e.preventDefault(); if (S.rtl) nextPage(); else prevPage(); }
@@ -4462,8 +4515,224 @@
     toast(cb.checked ? "Comentários habilitados nesta página." : "Comentários desabilitados nesta página.", "ok");
   });
 
+  // ---------- marcadores de página e "continuar de onde parou" ----------
+  // ficam só neste aparelho (valem também no modo leitura), numa chave própria do navegador
+  const MK_LS = "akuNoHanaMarks";
+  const MK_COLORS = ["#ff1f35", "#f5c518", "#7fd1a0", "#5aa9ff", "#ff7ac8", "#f2efe6"];
+  let MK = { marks: [], last: null };
+  const MKM = { mode: "new", id: null, color: MK_COLORS[0] };
+  let mkLastTimer = null, mkLastPending = null;
+  function mkId() { return "mk-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function mkValidPos(o) { return !!o && Number.isInteger(o.cap) && o.cap >= 1 && o.cap <= TOTAL && Number.isInteger(o.pg) && o.pg >= 1; }
+  function mkLoad() {
+    try {
+      const o = JSON.parse(lsGet(MK_LS) || "{}") || {};
+      MK.marks = (Array.isArray(o.marks) ? o.marks : []).filter(mkValidPos).map(m => ({
+        id: String(m.id || mkId()), cap: m.cap, pg: m.pg,
+        label: String(m.label || "").slice(0, 60),
+        color: /^#[0-9a-f]{6}$/i.test(m.color) ? m.color : MK_COLORS[0],
+        em: m.em || new Date().toISOString()
+      }));
+      MK.last = mkValidPos(o.last) ? { cap: o.last.cap, pg: o.last.pg, em: o.last.em || "" } : null;
+    } catch (e) { MK = { marks: [], last: null }; }
+  }
+  function mkSave() { lsSet(MK_LS, JSON.stringify(MK)); }
+  function marksOn(cap, pg) { return MK.marks.filter(m => m.cap === cap && m.pg === pg); }
+  function mkWhen(iso, withTime) {
+    const d = new Date(iso);
+    if (!iso || isNaN(d)) return "";
+    return withTime
+      ? d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+      : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+  }
+
+  // última página lida: guarda a posição quando você fica ~2,5 s nela (abrir e fechar sem ler não conta)
+  function recordLast(sp) {
+    clearTimeout(mkLastTimer);
+    mkLastPending = null;
+    if (!RD.open || !sp || !sp.a) return;
+    const p = sp.b || sp.a;
+    if (MK.last && MK.last.cap === p.cap && MK.last.pg === p.pg) return;
+    mkLastPending = { cap: p.cap, pg: p.pg };
+    mkLastTimer = setTimeout(flushLast, 2500);
+  }
+  function flushLast() {
+    clearTimeout(mkLastTimer);
+    if (!mkLastPending) return;
+    MK.last = { cap: mkLastPending.cap, pg: mkLastPending.pg, em: new Date().toISOString() };
+    mkLastPending = null;
+    mkSave();
+  }
+  window.addEventListener("pagehide", flushLast);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) flushLast(); });
+
+  // fita colorida na página marcada (toque para editar)
+  function placeMarkRibbon(el, pg, side) {
+    if (!el) return;
+    const half = el.parentElement;
+    if (!half) return;
+    half.querySelectorAll(".mk-ribbon").forEach(n => n.remove());
+    if (!pg) return;
+    marksOn(pg.cap, pg.pg).slice(0, 4).forEach((m, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "mk-ribbon " + side;
+      b.style.background = m.color;
+      b.style.setProperty("--i", String(i));
+      b.title = m.label || "Marcador";
+      b.setAttribute("aria-label", "Marcador: " + (m.label || "sem legenda"));
+      b.addEventListener("click", e => { e.stopPropagation(); mkOpenEdit(m.id); });
+      half.appendChild(b);
+    });
+  }
+
+  // ir até uma página (abre o volume e o livro, se preciso)
+  function spreadIndexOf(cap, pg) {
+    let exact = -1, after = -1, lastIn = -1;
+    RD.spreads.forEach((sp, i) => {
+      [sp.a, sp.b].forEach(p => {
+        if (!p || p.cap !== cap) return;
+        if (p.pg === pg && exact < 0) exact = i;
+        if (p.pg >= pg && after < 0) after = i;
+        lastIn = i;
+      });
+    });
+    return { i: exact >= 0 ? exact : after >= 0 ? after : lastIn, exact: exact >= 0 };
+  }
+  async function goToMark(cap, pg) {
+    const v = volOfCap(cap);
+    switchView("viewShelf");
+    if (RD.vol !== v) await openVolume(v);
+    else if (!RD.spreads.length) await refreshReader();
+    const r = spreadIndexOf(cap, pg);
+    if (r.i < 0) { toast(`O Cap. ${cap} ainda não tem páginas neste aparelho.`); return; }
+    if (!r.exact) toast(`A página ${pg} do Cap. ${cap} não está disponível aqui; abri a mais próxima.`);
+    jumpToSpread(r.i);
+  }
+
+  // tela Marcadores
+  function renderMarks() {
+    $("mkPanel").hidden = RD.vol !== null;
+    const last = MK.last;
+    $("mkLast").innerHTML = last
+      ? `<span>Volume ${volOfCap(last.cap)}${last.em ? " · " + mkWhen(last.em, true) : ""}</span><button type="button" class="small" data-mk="resume">Continuar: Cap. ${last.cap} · pág. ${last.pg}</button>`
+      : `<span>A página onde você parar fica salva sozinha.</span>`;
+    const list = MK.marks.slice().sort((a, b) => a.cap - b.cap || a.pg - b.pg || (a.em < b.em ? -1 : 1));
+    setText("mkCount", list.length ? `${list.length}` : "");
+    $("mkList").innerHTML = list.length
+      ? list.map(m => `<span class="mk-chip" style="--mk:${m.color}"><button type="button" data-mk="go" data-id="${esc(m.id)}" title="Ir para Cap. ${m.cap}, pág. ${m.pg}">${m.label ? esc(m.label) : "Sem legenda"}<em>Cap. ${m.cap} · pág. ${m.pg}</em></button><button type="button" data-mk="edit" data-id="${esc(m.id)}" aria-label="Editar marcador" title="Editar">✎</button></span>`).join("")
+      : `<span class="hint">Sem marcadores. No leitor, toque em "+ Marcador", ao lado do Zoom.</span>`;
+  }
+  $("mkPanel").addEventListener("click", e => {
+    const b = e.target.closest("button[data-mk]");
+    if (!b) return;
+    if (b.dataset.mk === "resume") { if (MK.last) goToMark(MK.last.cap, MK.last.pg); }
+    else {
+      const m = MK.marks.find(x => x.id === b.dataset.id);
+      if (!m) return;
+      if (b.dataset.mk === "go") goToMark(m.cap, m.pg); else mkOpenEdit(m.id);
+    }
+  });
+
+  // janela de criar / editar marcador
+  $("mkColors").innerHTML = MK_COLORS.map(c => `<button type="button" class="mk-sw" data-c="${c}" style="background:${c}" aria-label="Cor ${c}" aria-pressed="false"></button>`).join("")
+    + `<input type="color" id="mkCustom" value="${MK_COLORS[0]}" aria-label="Cor personalizada" />`;
+  function mkPressSwatches() {
+    document.querySelectorAll("#mkColors .mk-sw").forEach(b => b.setAttribute("aria-pressed", b.dataset.c.toLowerCase() === MKM.color.toLowerCase() ? "true" : "false"));
+  }
+  on("mkColors", "click", e => {
+    const b = e.target.closest(".mk-sw");
+    if (!b) return;
+    MKM.color = b.dataset.c;
+    $("mkCustom").value = MKM.color;
+    mkPressSwatches();
+  });
+  on("mkColors", "input", e => {
+    if (e.target.id !== "mkCustom") return;
+    MKM.color = e.target.value;
+    mkPressSwatches();
+  });
+  function mkShow() {
+    // em tela cheia só o leitor aparece: a janela entra nele enquanto estiver aberta
+    const host = $("bookArea").classList.contains("fs-reader") ? $("bookArea") : document.body;
+    if ($("mkBox").parentElement !== host) host.appendChild($("mkBox"));
+    $("mkCustom").value = MKM.color;
+    mkPressSwatches();
+    const d = $("btnMkDel");
+    d.dataset.state = "";
+    d.textContent = "Apagar";
+    $("mkBox").hidden = false;
+    setTimeout(() => $("mkLabel").focus(), 50);
+  }
+  function mkClose() { $("mkBox").hidden = true; }
+  function mkOpenNew() {
+    if (RD.vol === null || !RD.open) { toast("Abra o livro e vá até a página que quer marcar."); return; }
+    const sp = RD.spreads[RD.spread];
+    if (!sp || !sp.a) return;
+    const pages = [sp.a, sp.b].filter(Boolean);
+    MKM.mode = "new"; MKM.id = null; MKM.color = MK_COLORS[0];
+    $("mkPg").innerHTML = pages.map(p => `<option value="${p.cap}-${p.pg}">Cap. ${p.cap}, pág. ${p.pg}</option>`).join("");
+    $("mkPgField").hidden = pages.length < 2;
+    setText("mkTitle", "Novo marcador");
+    setText("mkWhere", pages.length < 2 ? `Cap. ${pages[0].cap}, pág. ${pages[0].pg} · Volume ${RD.vol}` : `Volume ${RD.vol}. Escolha qual página das duas marcar.`);
+    $("mkLabel").value = "";
+    $("btnMkDel").hidden = true;
+    mkShow();
+  }
+  function mkOpenEdit(id) {
+    const m = MK.marks.find(x => x.id === id);
+    if (!m) return;
+    MKM.mode = "edit"; MKM.id = id; MKM.color = m.color;
+    $("mkPgField").hidden = true;
+    setText("mkTitle", "Editar marcador");
+    setText("mkWhere", `Cap. ${m.cap}, pág. ${m.pg} · Volume ${volOfCap(m.cap)}`);
+    $("mkLabel").value = m.label;
+    $("btnMkDel").hidden = false;
+    mkShow();
+  }
+  function mkAfterChange() {
+    mkSave();
+    mkClose();
+    renderMarks();
+    if (RD.vol !== null) renderReader();
+  }
+  function mkSubmit() {
+    const label = $("mkLabel").value.trim().slice(0, 60);
+    if (MKM.mode === "edit") {
+      const m = MK.marks.find(x => x.id === MKM.id);
+      if (m) { m.label = label; m.color = MKM.color; }
+      mkAfterChange();
+      toast("Marcador atualizado.", "ok");
+      return;
+    }
+    const [cap, pg] = $("mkPg").value.split("-").map(Number);
+    if (!(cap >= 1 && pg >= 1)) return;
+    MK.marks.push({ id: mkId(), cap, pg, label, color: MKM.color, em: new Date().toISOString() });
+    mkAfterChange();
+    toast(`Marcador salvo: Cap. ${cap}, pág. ${pg}.`, "ok");
+  }
+  on("btnMark", "click", mkOpenNew);
+  on("btnMkSave", "click", mkSubmit);
+  on("btnMkCancel", "click", mkClose);
+  on("mkBox", "click", e => { if (e.target === $("mkBox")) mkClose(); });
+  on("mkLabel", "keydown", e => { if (e.key === "Enter") { e.preventDefault(); mkSubmit(); } });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("mkBox").hidden) mkClose(); });
+  on("btnMkDel", "click", () => {
+    const b = $("btnMkDel");
+    if (b.dataset.state !== "confirm") {
+      b.dataset.state = "confirm";
+      b.textContent = "Confirmar";
+      setTimeout(() => { if (b.isConnected && b.dataset.state === "confirm") { b.dataset.state = ""; b.textContent = "Apagar"; } }, 4000);
+      return;
+    }
+    MK.marks = MK.marks.filter(m => m.id !== MKM.id);
+    mkAfterChange();
+    toast("Marcador apagado.", "ok");
+  });
+
   // ---------- início ----------
   loadState();
+  mkLoad();
   $("impDate").value = todayISO();
   $("offStart").value = todayISO();
   $("offEnd").value = todayISO();
