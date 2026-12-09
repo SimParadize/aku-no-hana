@@ -491,6 +491,11 @@
   .com-cap-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; color: var(--mute); }
   .com-cap-toggle input { width: auto; }
   .com-card { max-width: 560px; }
+  .com-config { margin: 4px 0 12px; padding: 10px; }
+  .com-config summary { font-size: .76rem; }
+  .com-config .field { margin-top: 10px; }
+  .com-config .field label { display: block; font-size: .74rem; color: var(--mute); margin-bottom: 5px; }
+  .com-config input { width: 100%; box-sizing: border-box; }
   .com-list { max-height: 45vh; overflow: auto; margin-bottom: 14px; }
   .com-item { border: 1px solid #2a2a2a; border-left: 3px solid #2a2a2a; background: #000; padding: 10px 12px; margin-bottom: 8px; }
   .com-item.new { border-left-color: #f5c518; border-color: #f5c518; }
@@ -1182,6 +1187,17 @@
   <div class="modal-card com-card">
     <h2 id="comTitle">Comentários</h2>
     <p class="hint" id="comSyncStatus">Comentários salvos neste aparelho.</p>
+    <details class="com-config" id="comConfigDetails">
+      <summary>Configurar sincronização entre aparelhos</summary>
+      <p class="hint">Use a URL e a chave pública do mesmo projeto Supabase nos dois aparelhos. Encontre em Project Settings → API Keys. Pode usar a Publishable key ou a chave anon antiga. Nunca use service_role ou secret.</p>
+      <div class="field"><label for="comSbUrl">Project URL</label><input type="text" id="comSbUrl" placeholder="https://seu-projeto.supabase.co" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+      <div class="field"><label for="comSbKey">Publishable key / anon key</label><input type="text" id="comSbKey" placeholder="sb_publishable_... ou eyJ..." autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+      <div class="actions">
+        <button type="button" id="btnComConfigSave">Salvar e testar</button>
+        <button type="button" class="ghost" id="btnComConfigClear">Limpar</button>
+      </div>
+      <p class="msg" id="comConfigMsg"></p>
+    </details>
     <div class="com-list" id="comList"></div>
     <div class="field"><label for="comAutor">Seu nome</label><input type="text" id="comAutor" maxlength="40" /></div>
     <div class="field"><label for="comTexto">Novo comentário</label><textarea id="comTexto" rows="3" maxlength="1000"></textarea></div>
@@ -1230,10 +1246,10 @@
   const KEY = "akuNoHanaTrackerV4";
   const OLD_KEY = "akuNoHanaTrackerV3";
   const DIMKEY = "akuNoHanaDims";
-  const COMMENT_SUPABASE = {
-    url: "COLE_AQUI_A_URL_DO_PROJETO_SUPABASE",
-    anonKey: "COLE_AQUI_A_CHAVE_PUBLICA_ANON_OU_PUBLISHABLE"
-  };
+  // A URL e a chave pública podem ser configuradas na própria janela de comentários.
+  // A configuração fica salva neste navegador; use os mesmos dados em cada aparelho.
+  const COMMENT_SUPABASE = { url: "", anonKey: "" };
+  const COM_SUPABASE_CONFIG_KEY = "akuNoHanaSupabaseConfigV1";
   const TIPS = [
     "Importe cada página assim que terminar. O assistente só enxerga o que foi importado.",
     "Blocos de 25 minutos com duas páginas por bloco mantêm o ritmo sem desgaste.",
@@ -4113,21 +4129,29 @@
     el.textContent = message;
     el.style.color = warn ? "#e8b4bc" : "";
   }
-  function comSupabaseReady() {
-    const url = String(COMMENT_SUPABASE.url || "").trim();
-    const key = String(COMMENT_SUPABASE.anonKey || "").trim();
-    return /^https:\/\//i.test(url) && !url.includes("COLE_AQUI") && key.length > 20 && !key.includes("COLE_AQUI");
+  function comGetSupabaseConfig() {
+    try {
+      const saved = JSON.parse(lsGet(COM_SUPABASE_CONFIG_KEY) || "null");
+      if (saved && typeof saved.url === "string" && typeof saved.anonKey === "string") return saved;
+    } catch (e) {}
+    return COMMENT_SUPABASE;
   }
-  async function comApi(path, options = {}) {
-    const base = String(COMMENT_SUPABASE.url).trim().replace(/\/+$/, "");
-    const apiKey = String(COMMENT_SUPABASE.anonKey).trim();
+  function comSupabaseReady(config = comGetSupabaseConfig()) {
+    const url = String(config.url || "").trim();
+    const key = String(config.anonKey || "").trim();
+    return /^https:\/\//i.test(url) && !/COLE_AQUI|seu-projeto/i.test(url) && key.length > 20 && !/COLE_AQUI/i.test(key);
+  }
+  async function comApi(path, options = {}, config = comGetSupabaseConfig()) {
+    if (!comSupabaseReady(config)) throw new Error("Configure a Project URL e a chave pública do Supabase.");
+    const base = String(config.url).trim().replace(/\/+$/, "");
+    const apiKey = String(config.anonKey).trim();
     const headers = {
       apikey: apiKey,
       "Content-Type": "application/json",
       "x-client-info": `AkuNoHana/${COM_DEVICE_ID}`,
       ...(options.headers || {})
     };
-    // Chaves anon antigas são JWT; publishable keys novas devem ir somente no apikey.
+    // A chave anon antiga é um JWT. A Publishable key nova é enviada no apikey.
     if (apiKey.split(".").length === 3 && !apiKey.startsWith("sb_publishable_")) {
       headers.Authorization = `Bearer ${apiKey}`;
     }
@@ -4136,7 +4160,7 @@
       let detail = "";
       try {
         const data = await response.json();
-        detail = data.message || data.details || data.hint || JSON.stringify(data);
+        detail = data.message || data.details || data.hint || data.code || JSON.stringify(data);
       } catch (e) { detail = await response.text().catch(() => ""); }
       throw new Error(detail || `Supabase respondeu HTTP ${response.status}.`);
     }
@@ -4222,10 +4246,10 @@
   let comSyncBusy = false;
   async function comSyncRemote() {
     if (!comSupabaseReady()) {
-      comSetSyncStatus("Sincronização desativada: falta inserir a URL e a chave pública do Supabase no bloco COMMENT_SUPABASE do HTML.");
-      return;
+      comSetSyncStatus("Sincronização não configurada. Abra ‘Configurar sincronização entre aparelhos’ e informe a URL e a chave pública do Supabase.");
+      return false;
     }
-    if (comSyncBusy || !navigator.onLine) return;
+    if (comSyncBusy || !navigator.onLine) return false;
     comSyncBusy = true;
     try {
       comPrepareLegacyComments();
@@ -4235,8 +4259,10 @@
       lsSet(COM_MIGRATED_KEY, "1");
       const hora = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
       comSetSyncStatus(`Sincronizado com a nuvem às ${hora}. Atualização automática a cada 15 segundos.`);
+      return true;
     } catch (error) {
-      comSetSyncStatus(`Não foi possível sincronizar agora. Os comentários ficam guardados neste aparelho e serão reenviados. ${error.message}`, true);
+      comSetSyncStatus(`Falha na sincronização: ${error.message}. Confira URL, chave e se o SQL foi executado.`, true);
+      return false;
     } finally { comSyncBusy = false; }
   }
   const comNovos = (c, p) => comLista(c, p).filter(x => !x.lido).length;
@@ -4281,9 +4307,12 @@
     $("comList").hidden = COM.soEscrever;
     $("comAutor").value = lsGet("akuComAutor") || "";
     $("comTexto").value = "";
+    const sbConfig = comGetSupabaseConfig();
+    $("comSbUrl").value = sbConfig.url || "";
+    $("comSbKey").value = sbConfig.anonKey || "";
     comRenderList();
     if (comSupabaseReady()) comSetSyncStatus("Conectando e atualizando comentários…");
-    else comSetSyncStatus("Comentários ainda ficam apenas neste aparelho até configurar o Supabase.");
+    else comSetSyncStatus("Comentários ainda ficam neste aparelho. Configure o mesmo projeto Supabase neste e nos outros aparelhos.");
     $("comBox").hidden = false;
     setTimeout(() => $("comTexto").focus(), 50);
   }
@@ -4317,13 +4346,11 @@
       toast("Comentário salvo neste aparelho. Configure o Supabase para compartilhar com outros aparelhos.");
       return;
     }
-    try {
-      await comFlushPending();
-      await comSyncRemote();
+    const sincronizou = await comSyncRemote();
+    if (sincronizou) {
       toast("Comentário enviado e sincronizado.", "ok");
-    } catch (e) {
-      comSetSyncStatus(`Comentário guardado neste aparelho; a sincronização será tentada novamente. ${e.message}`, true);
-      toast("Comentário salvo aqui; a sincronização será tentada novamente.");
+    } else {
+      toast("Comentário salvo neste aparelho. Verifique a configuração da nuvem na janela de comentários.");
     }
   }
   function comSetRead(c, p, id) {
@@ -4358,6 +4385,28 @@
   }
   on("btnComFechar", "click", () => { $("comBox").hidden = true; });
   on("comBox", "click", e => { if (e.target === $("comBox")) $("comBox").hidden = true; });
+  on("btnComConfigSave", "click", async () => {
+    const config = {
+      url: $("comSbUrl").value.trim().replace(/\/+$/, ""),
+      anonKey: $("comSbKey").value.trim()
+    };
+    if (!/^https:\/\//i.test(config.url) || config.url.includes("seu-projeto") || config.anonKey.length < 20) {
+      setMsg("comConfigMsg", "Informe uma Project URL válida e a chave pública (Publishable ou anon).", "warn");
+      return;
+    }
+    lsSet(COM_SUPABASE_CONFIG_KEY, JSON.stringify(config));
+    setMsg("comConfigMsg", "Configuração salva. Testando acesso à tabela…");
+    const ok = await comSyncRemote();
+    if (ok) setMsg("comConfigMsg", "Conexão confirmada! Use a mesma URL e chave nos outros aparelhos.", "ok");
+    else setMsg("comConfigMsg", $("comSyncStatus").textContent, "warn");
+  });
+  on("btnComConfigClear", "click", () => {
+    try { localStorage.removeItem(COM_SUPABASE_CONFIG_KEY); } catch (e) {}
+    $("comSbUrl").value = "";
+    $("comSbKey").value = "";
+    setMsg("comConfigMsg", "Configuração removida deste aparelho.");
+    comSetSyncStatus("Comentários ficam apenas neste aparelho até configurar novamente o Supabase.");
+  });
   on("btnComEnviar", "click", () => {
     const texto = $("comTexto").value.trim();
     if (!texto) { toast("Escreva o comentário antes de enviar."); return; }
