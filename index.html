@@ -481,7 +481,7 @@
   /* modo leitura: só a estante e o leitor; o resto fica oculto */
   body.read-only #viewPanel, body.read-only #viewPages { display: none !important; }
   body.read-only .tab:not([data-view="viewShelf"]) { display: none !important; }
-  body.read-only .hdr-actions > button:not(#btnEditor):not(#btnMotion), body.read-only .hdr-actions > .saved, body.read-only .hdr-actions > input { display: none !important; }
+  body.read-only .hdr-actions > button:not(#btnEditor):not(#btnMotion):not(#btnMangaTool), body.read-only .hdr-actions > .saved, body.read-only .hdr-actions > input { display: none !important; }
   body.read-only #btnToggleVols, body.read-only #volsPanel, body.read-only .vol-card button[data-act="pages"] { display: none !important; }
 
   /* publicação */
@@ -573,6 +573,7 @@ body.manga-editor-mode > :not(#viewMangaEditor) { display: none !important; }
 </head>
 <body class="read-only">
 <div id="viewMangaEditor" hidden aria-label="Removedor de texto de mangá">
+  <button type="button" class="ghost small" id="btnMangaClose" style="position:fixed;bottom:72px;right:8px;z-index:100000;">← Voltar</button>
   <iframe id="mangaEditorFrame" title="Removedor de texto de mangá" allow="fullscreen"></iframe>
 </div>
 
@@ -728,6 +729,7 @@ body.manga-editor-mode > :not(#viewMangaEditor) { display: none !important; }
   </nav>
   <div class="hdr-actions">
     <button type="button" class="ghost small" id="btnEditor">Modo editor</button>
+    <button type="button" class="ghost small" id="btnMangaTool">Removedor de texto</button>
     <button type="button" class="ghost small" id="btnMotion">Animações: ligadas</button>
     <button type="button" class="ghost small" id="btnExport">Backup</button>
     <button type="button" class="ghost small" id="btnImport">Restaurar</button>
@@ -1284,6 +1286,18 @@ body.manga-editor-mode > :not(#viewMangaEditor) { display: none !important; }
       <button type="button" id="btnMkSave">Salvar marcador</button>
       <button type="button" class="ghost" id="btnMkCancel">Cancelar</button>
       <button type="button" class="danger" id="btnMkDel" hidden>Apagar</button>
+    </div>
+  </div>
+</div>
+<div class="modal" id="mangaBox" hidden>
+  <div class="modal-card">
+    <h2>Removedor de texto</h2>
+    <p class="hint">Digite a senha para abrir o removedor de texto de mangá.</p>
+    <div class="field"><label for="mangaPass">Senha</label><input type="password" id="mangaPass" autocomplete="off" /></div>
+    <div class="msg" id="mangaMsg"></div>
+    <div class="actions">
+      <button type="button" id="btnMangaOk">Entrar</button>
+      <button type="button" class="ghost" id="btnMangaCancel">Cancelar</button>
     </div>
   </div>
 </div>
@@ -5004,8 +5018,35 @@ body.manga-editor-mode > :not(#viewMangaEditor) { display: none !important; }
   const frame = document.getElementById("mangaEditorFrame");
   let loaded = false;
 
+  // Senha do removedor (guardada só como SHA-256; não é a senha do Modo editor)
+  const MANGA_HASH = "86697dd037cba634686a965311320fad992694ac3710467d44733b1a6b863503";
+  const MANGA_KEY = "akuMangaOk";
+  function mangaUnlocked() { try { return sessionStorage.getItem(MANGA_KEY) === "1"; } catch (e) { return false; } }
+  function wantsManga() { return (location.hash || "").toLowerCase() === "#editor"; }
+  async function mangaHash(txt) {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(txt));
+    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+  function openMangaBox() {
+    document.getElementById("mangaPass").value = "";
+    document.getElementById("mangaMsg").textContent = "";
+    document.getElementById("mangaBox").hidden = false;
+    setTimeout(() => document.getElementById("mangaPass").focus(), 50);
+  }
+  function closeMangaBox() { document.getElementById("mangaBox").hidden = true; }
+  function leaveMangaRoute() {
+    history.replaceState(null, "", location.pathname + location.search);
+    applyHash();
+  }
   function applyHash() {
-    const isEditor = (location.hash || "").toLowerCase() === "#editor";
+    if (wantsManga() && !mangaUnlocked()) {
+      // sem a senha o #editor não abre: mostra o pedido de senha e volta à estante se cancelar
+      document.body.classList.remove("manga-editor-mode");
+      if (host) host.hidden = true;
+      openMangaBox();
+      return;
+    }
+    const isEditor = wantsManga();
     document.body.classList.toggle("manga-editor-mode", isEditor);
     if (host) host.hidden = !isEditor;
     if (isEditor) {
@@ -5028,6 +5069,30 @@ body.manga-editor-mode > :not(#viewMangaEditor) { display: none !important; }
   }
 
   window.addEventListener("hashchange", applyHash);
+
+  document.getElementById("btnMangaTool").addEventListener("click", () => {
+    if (mangaUnlocked()) location.hash = "editor";
+    else openMangaBox();
+  });
+  document.getElementById("btnMangaClose").addEventListener("click", leaveMangaRoute);
+  async function tryManga() {
+    const pass = document.getElementById("mangaPass");
+    let h;
+    try { h = await mangaHash(pass.value); }
+    catch (e) { document.getElementById("mangaMsg").textContent = "Este navegador não consegue conferir a senha."; return; }
+    if (h !== MANGA_HASH) { document.getElementById("mangaMsg").textContent = "Senha incorreta."; pass.select(); return; }
+    try { sessionStorage.setItem(MANGA_KEY, "1"); } catch (e) {}
+    closeMangaBox();
+    if (wantsManga()) applyHash(); else location.hash = "editor";
+  }
+  document.getElementById("btnMangaOk").addEventListener("click", tryManga);
+  document.getElementById("mangaPass").addEventListener("keydown", e => { if (e.key === "Enter") tryManga(); });
+  function cancelMangaBox() {
+    closeMangaBox();
+    if (wantsManga() && !mangaUnlocked()) leaveMangaRoute();
+  }
+  document.getElementById("btnMangaCancel").addEventListener("click", cancelMangaBox);
+  document.getElementById("mangaBox").addEventListener("click", e => { if (e.target === e.currentTarget) cancelMangaBox(); });
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", applyHash);
   } else {
